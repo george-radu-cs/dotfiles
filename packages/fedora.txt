@@ -19,6 +19,7 @@ btop
 tree
 wl-clipboard
 xclip
+glib2                 # gdbus: `theme auto` follows the desktop light/dark setting
 luarocks
 
 openssl-devel         # to build wrk (not packaged on Fedora)

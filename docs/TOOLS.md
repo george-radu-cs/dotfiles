@@ -359,5 +359,6 @@ dotctl prune            # list packages the repo no longer manages (-y removes t
 dotctl kde-save         # Linux: save this machine's KDE Plasma settings into the repo
 dotctl help <command>   # details for any command
 theme kanagawa-wave             # switch the colour theme everywhere (theme alone lists them)
+theme auto                      # follow the OS light/dark setting (theme auto off stops)
 zbench                          # how fast the shell starts
 ```

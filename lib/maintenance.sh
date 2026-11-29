@@ -55,6 +55,7 @@ doctor() {
   _doctor_check_vscode
   _doctor_check_latex
   _doctor_check_docker
+  _doctor_check_theme
 
   printf '\n%s%d ok · %d warnings · %d errors%s\n' "$COLOUR_BOLD" \
     "$DOCTOR_PASSED_COUNT" "$DOCTOR_WARNING_COUNT" "$DOCTOR_ERROR_COUNT" "$COLOUR_RESET"
@@ -300,6 +301,30 @@ _doctor_check_docker() {
     _doctor_pass "docker daemon reachable"
   else
     _doctor_warning "docker installed, daemon not running"
+  fi
+}
+
+# `theme auto`: when it is on, its watcher must be running or nothing switches.
+_doctor_check_theme() {
+  local auto_settings_file="$XDG_STATE_HOME/dotfiles/theme/auto"
+  if [[ ! -f $auto_settings_file ]]; then
+    return
+  fi
+
+  _doctor_heading "Theme"
+  local watcher_running=0
+  if is_macos; then
+    if launchctl print "gui/$(id -u)/dev.dotfiles.theme-auto" >/dev/null 2>&1; then
+      watcher_running=1
+    fi
+  elif systemctl --user is-active --quiet dotfiles-theme-auto.service 2>/dev/null; then
+    watcher_running=1
+  fi
+
+  if (( watcher_running == 1 )); then
+    _doctor_pass "theme auto: watcher running ($(<"$auto_settings_file"))"
+  else
+    _doctor_warning "theme auto is on but its watcher is not running — run: theme auto $(<"$auto_settings_file")"
   fi
 }
 

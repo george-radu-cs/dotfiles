@@ -81,6 +81,7 @@ with the commands listed under [Maintenance](#maintenance).
 | `dots`                      | Open lazygit in this repository to review, commit and push changes                                          |
 | `dots <git args>`           | Run git in this repository, e.g. `dots status`, `dots pull`                                                 |
 | `theme`                     | List themes; `theme <name>` switches WezTerm, tmux, Neovim, bat, delta, fzf, btop and the KDE colour scheme |
+| `theme auto`                | Follow the OS light/dark setting (gruvbox / gruvbox-light); `theme auto off` stops                          |
 | `java11` … `java25`         | Switch the JDK for the current shell                                                                        |
 | `mise use <tool>@<version>` | Pin a tool version for the current project                                                                  |
 | `zbench`                    | Measure shell startup time                                                                                  |
@@ -114,7 +115,8 @@ dotctl kde        # on another machine: apply them (log out and in afterwards)
 ```
 
 `theme <name>` also generates a matching Plasma colour scheme and applies it
-in a Plasma session.
+in a Plasma session. With `theme auto`, Plasma's own light/dark setting leads:
+the terminal tools follow it and Plasma keeps its colours.
 
 ## Backup and restore
 

@@ -21,6 +21,7 @@ btop
 tree
 wl-clipboard
 xclip
+libglib2.0-bin        # gdbus: `theme auto` follows the desktop light/dark setting
 luarocks
 
 wrk                   # HTTP benchmarking (oha and k6 come from mise)
