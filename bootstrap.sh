@@ -7,9 +7,9 @@ set -euo pipefail
 DOTFILES="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 export DOTFILES
 
-for lib in common link packages toolchains latex docker fonts shell kde vscode maintenance; do
+for library_name in common link packages toolchains latex docker fonts shell kde vscode maintenance; do
   # shellcheck source=/dev/null
-  source "$DOTFILES/lib/$lib.sh"
+  source "$DOTFILES/lib/$library_name.sh"
 done
 
 usage() {
@@ -68,47 +68,66 @@ COMMANDS=(install "${ALL_STEPS[@]}" doctor update prune kde-save backup clean ba
 # Closest command name (edit distance ≤ 2, or a prefix), for "did you mean".
 # Other candidates can follow the word: suggest <word> [candidate…]
 suggest() {
-  local word=$1; shift
-  [[ $# -gt 0 ]] || set -- "${COMMANDS[@]}"
-  printf '%s\n' "$@" | awk -v w="$word" '
-    function lev(a, b,   i, j, la, lb, d, c) {
-      la = length(a); lb = length(b)
-      for (i = 0; i <= la; i++) d[i, 0] = i
-      for (j = 0; j <= lb; j++) d[0, j] = j
-      for (i = 1; i <= la; i++) for (j = 1; j <= lb; j++) {
-        c = substr(a, i, 1) != substr(b, j, 1)
-        d[i, j] = d[i - 1, j] + 1
-        if (d[i, j - 1] + 1 < d[i, j]) d[i, j] = d[i, j - 1] + 1
-        if (d[i - 1, j - 1] + c < d[i, j]) d[i, j] = d[i - 1, j - 1] + c
+  local typed_word=$1
+  shift
+  if [[ $# -eq 0 ]]; then
+    set -- "${COMMANDS[@]}"
+  fi
+
+  printf '%s\n' "$@" | awk -v typed_word="$typed_word" '
+    # Levenshtein distance: the fewest single-character edits from one word to the other.
+    function edit_distance(first, second,   row, column, first_length, second_length, distance, substitution_cost) {
+      first_length = length(first); second_length = length(second)
+      for (row = 0; row <= first_length; row++) distance[row, 0] = row
+      for (column = 0; column <= second_length; column++) distance[0, column] = column
+      for (row = 1; row <= first_length; row++) {
+        for (column = 1; column <= second_length; column++) {
+          substitution_cost = substr(first, row, 1) != substr(second, column, 1)
+          distance[row, column] = distance[row - 1, column] + 1
+          if (distance[row, column - 1] + 1 < distance[row, column]) {
+            distance[row, column] = distance[row, column - 1] + 1
+          }
+          if (distance[row - 1, column - 1] + substitution_cost < distance[row, column]) {
+            distance[row, column] = distance[row - 1, column - 1] + substitution_cost
+          }
+        }
       }
-      return d[la, lb]
+      return distance[first_length, second_length]
     }
-    { s = lev(w, $0); if (best == "" || s < bs) { best = $0; bs = s } }
-    END { if (bs <= 2 || index(best, w) == 1) print best }'
+    {
+      candidate_distance = edit_distance(typed_word, $0)
+      if (best_candidate == "" || candidate_distance < best_distance) {
+        best_candidate = $0
+        best_distance = candidate_distance
+      }
+    }
+    END {
+      if (best_distance <= 2 || index(best_candidate, typed_word) == 1) print best_candidate
+    }'
 }
 
 # Detailed help for one command: dotctl help <command> or <command> --help
 command_help() {
-  local cmd=$1 text
-  case $cmd in
-    install) text="Run every setup step in order: packages, link, toolchains, docker, fonts, shell.
+  local command_name=$1 help_text
+  case $command_name in
+    install) help_text="Run every setup step in order: packages, link, toolchains, docker, fonts, shell.
 Use it on a new machine, or again later to bring a machine back in line with the
 repo. Steps that have nothing to do finish immediately.
 
   $DOTFILES_COMMAND install -n        preview, change nothing
   $DOTFILES_COMMAND install --extra   also install packages/Brewfile.extra (macOS)" ;;
-    packages) text="Install system packages. Installed packages are never upgraded.
+    packages) help_text="Install system packages. Installed packages are never upgraded.
 
   macOS   Xcode Command Line Tools, Homebrew, packages/Brewfile
           (--extra adds packages/Brewfile.extra)
   Linux   packages/arch.txt, fedora.txt or debian.txt, the WezTerm repository,
           and mise" ;;
-    link) text="Symlink every package in home/ into \$HOME with GNU Stow.
+    link) help_text="Symlink every package in home/ into \$HOME with GNU Stow.
 
 Anything already in the way is moved to ~/.dotfiles-backup/<date>/ (undo with
 'restore'). An existing ~/.gitconfig is also copied to the untracked
 ~/.config/git/config.local so machine-specific git settings survive." ;;
-    toolchains) text="Install language toolchains, only what is missing.
+    toolchains) help_text="Install language toolchains, only what is missing.
 
   mise     languages in ~/.config/mise/config.toml (Java, Node, Python, Go,
            Flutter, …) on every OS; on Linux also the CLI tools in
@@ -117,33 +136,33 @@ Anything already in the way is moved to ~/.dotfiles-backup/<date>/ (undo with
   LaTeX    Perl modules for latexindent; on macOS, Skim set up to jump back to
            Neovim and a working biber on Apple Silicon (TeX Live itself comes
            from the packages step)" ;;
-    docker) text="  macOS   checks that Docker Desktop is installed (it comes from the Brewfile)
+    docker) help_text="  macOS   checks that Docker Desktop is installed (it comes from the Brewfile)
   Linux   adds Docker's repository (Fedora, Debian), installs the engine with
           Compose and Buildx, writes /etc/docker/daemon.json, enables the
           service and adds you to the docker group (log out and in afterwards)" ;;
-    fonts) text="  macOS   nothing to do: the Brewfile installs JetBrainsMono Nerd Font
+    fonts) help_text="  macOS   nothing to do: the Brewfile installs JetBrainsMono Nerd Font
   Linux   downloads a pinned JetBrainsMono Nerd Font release into
           ~/.local/share/fonts and refreshes the font cache" ;;
-    shell) text="Finish the shell setup: make zsh the login shell, carry ~/.zsh_history over
+    shell) help_text="Finish the shell setup: make zsh the login shell, carry ~/.zsh_history over
 to ~/.local/state/zsh/history, install antidote and the tmux plugins, restore
 Neovim plugins from lazy-lock.json, and apply the default theme if none is set." ;;
-    backup) text="Copy everything this repo manages (plus shell history) to
+    backup) help_text="Copy everything this repo manages (plus shell history) to
 ~/.dotfiles-backup/<date>/. Nothing is changed. Linked files are stored with
 their real contents. Bring a snapshot back with: $DOTFILES_COMMAND restore <name>" ;;
-    clean) text="Move leftovers of an old setup (zinit, ~/.tmux, p10k caches, .zcompdump files,
+    clean) help_text="Move leftovers of an old setup (zinit, ~/.tmux, p10k caches, .zcompdump files,
 nvim.bak, neofetch config) into ~/.dotfiles-backup/<date>/. Undo with 'restore'." ;;
-    backups) text="List the backups in ~/.dotfiles-backup that 'restore' can bring back." ;;
-    restore) text="Undo the newest backup, or the one named: $DOTFILES_COMMAND restore <name>
+    backups) help_text="List the backups in ~/.dotfiles-backup that 'restore' can bring back." ;;
+    restore) help_text="Undo the newest backup, or the one named: $DOTFILES_COMMAND restore <name>
 
 Removes this repo's links, deletes files the bootstrap created, and moves the
 backed-up files back. Whatever is in the way is backed up first, so a restore
 can itself be undone. List backups with: $DOTFILES_COMMAND backups" ;;
-    doctor) text="Read-only health report, with a fix for every problem it finds:
+    doctor) help_text="Read-only health report, with a fix for every problem it finds:
 links, login shell and zsh startup time, missing or outdated packages and mise
 tools, Rust, several copies of the same tool on PATH, Neovim startup warnings
 and broken Mason tools, LaTeX (biber, latexindent) and Docker.
 Exits with 1 when something is broken." ;;
-    update) text="Upgrade what the repo manages. In a terminal it first shows a checklist with
+    update) help_text="Upgrade what the repo manages. In a terminal it first shows a checklist with
 every step selected: space toggles one, a selects all or none, enter starts
 (so enter alone updates everything), q cancels.
   system     Homebrew (macOS) or pacman / dnf / apt (Linux)
@@ -159,47 +178,60 @@ every step selected: space toggles one, a selects all or none, enter starts
   $DOTFILES_COMMAND update nvim zsh    only these steps, no checklist
   $DOTFILES_COMMAND update -y          everything, no checklist (also when not in a terminal)
 Commit lazy-lock.json afterwards so every machine uses the same plugins." ;;
-    prune) text="List what is installed but no longer managed by the repo:
+    prune) help_text="List what is installed but no longer managed by the repo:
 Homebrew packages in neither Brewfile (macOS) and mise tool versions no config
 uses. Nothing is removed unless you add -y:  $DOTFILES_COMMAND prune -y" ;;
-    kde) text="Linux with KDE Plasma: copy the settings saved in kde/ back into ~/.config
+    kde) help_text="Linux with KDE Plasma: copy the settings saved in kde/ back into ~/.config
 (shortcuts, window manager, keyboard and mouse, theme and fonts, panels).
 Files that differ are backed up first (undo with 'restore'). Log out and back
 in afterwards. Does nothing on macOS or before anything was saved." ;;
-    kde-save) text="Linux with KDE Plasma: copy this machine's Plasma settings into kde/ so the
+    kde-save) help_text="Linux with KDE Plasma: copy this machine's Plasma settings into kde/ so the
 'kde' step can apply them on other machines. The files are copied, not linked,
 because Plasma replaces its config files when it saves. Review the result and
 commit it with 'dots'." ;;
-    check) text="Report every file from home/ that is not linked into \$HOME, or links elsewhere.
+    check) help_text="Report every file from home/ that is not linked into \$HOME, or links elsewhere.
 Exits with 1 if something is missing." ;;
-    unlink) text="Remove every symlink this repo created. Backups are not touched; use 'restore'
+    unlink) help_text="Remove every symlink this repo created. Backups are not touched; use 'restore'
 to bring old files back." ;;
-    help) text="Show the overview, or detailed help for one command: $DOTFILES_COMMAND help <command>" ;;
-    *) usage_error "unknown command '$cmd'" "$(suggest "$cmd")" ;;
+    help) help_text="Show the overview, or detailed help for one command: $DOTFILES_COMMAND help <command>" ;;
+    *) usage_error "unknown command '$command_name'" "$(suggest "$command_name")" ;;
   esac
-  printf '%s%s %s%s\n\n%s\n' "$COLOUR_BOLD" "$DOTFILES_COMMAND" "$cmd" "$COLOUR_RESET" "$text"
+
+  printf '%s%s %s%s\n\n%s\n' "$COLOUR_BOLD" "$DOTFILES_COMMAND" "$command_name" "$COLOUR_RESET" "$help_text"
 }
 
 # Wrong command or option: short message on stderr, exit 2 (usage error).
 usage_error() {
-  printf '%s✗ %s%s\n' "$COLOUR_RED" "$1" "$COLOUR_RESET" >&2
-  [[ -n ${2:-} ]] && printf "  Did you mean '%s'?\n" "$2" >&2
+  local message=$1 suggestion=${2:-}
+  printf '%s✗ %s%s\n' "$COLOUR_RED" "$message" "$COLOUR_RESET" >&2
+  if [[ -n $suggestion ]]; then
+    printf "  Did you mean '%s'?\n" "$suggestion" >&2
+  fi
   printf '  Run %s --help to see all commands.\n' "$DOTFILES_COMMAND" >&2
   exit 2
 }
+
+# --- command line --------------------------------------------------------------
+
 STEPS=()
 MODE=""
-CMD=""          # first command word, for `<command> --help`
+FIRST_COMMAND=""            # for `<command> --help`
 WANT_HELP=0
-UPDATE_STEPS=() # update: the steps named on the command line
+REQUESTED_UPDATE_STEPS=()   # update: the steps named on the command line
 while [[ $# -gt 0 ]]; do
   case $1 in
     install|packages|link|toolchains|docker|fonts|shell|kde|kde-save|doctor|update|prune|check|unlink|clean|backup|backups|restore)
-      [[ -z $CMD ]] && CMD=$1 ;;
+      if [[ -z $FIRST_COMMAND ]]; then
+        FIRST_COMMAND=$1
+      fi
+      ;;
   esac
+
   case $1 in
     install)                     MODE="install" ;;
-    packages|link|toolchains|docker|fonts|shell|kde) MODE=install; STEPS+=("$1") ;;
+    packages|link|toolchains|docker|fonts|shell|kde)
+                                 MODE=install
+                                 STEPS+=("$1") ;;
     doctor)                      MODE="doctor" ;;
     update)                      MODE="update" ;;
     prune)                       MODE="prune" ;;
@@ -209,83 +241,200 @@ while [[ $# -gt 0 ]]; do
     clean|--clean)               MODE="clean" ;;
     backup|--backup)             MODE="backup" ;;
     backups|--backups)           MODE="backups" ;;
-    restore|--restore)           MODE="restore"
-                                 if [[ ${2:-} && $2 != -* ]]; then RESTORE_FROM=$2; shift; fi ;;
+    restore|--restore)
+      MODE="restore"
+      if [[ ${2:-} && $2 != -* ]]; then
+        RESTORE_FROM=$2
+        shift
+      fi
+      ;;
     -n|--dry-run)                DRY_RUN=1 ;;
     -y|--yes)                    ASSUME_YES=1 ;;   # prune: actually remove
     --extra)                     WITH_EXTRA=1 ;;
     -h|--help)                   WANT_HELP=1 ;;
-    help)                        if [[ -n ${2:-} && $2 != -* ]]; then command_help "$2"; else usage; fi; exit 0 ;;
-    -*) usage_error "unknown option '$1'" ;;
-    *)  if [[ $CMD == update ]]; then
-          [[ " ${UPDATE_STEP_NAMES[*]} " == *" $1 "* ]] || usage_error "unknown update step '$1'" "$(suggest "$1" "${UPDATE_STEP_NAMES[@]}")"
-          UPDATE_STEPS+=("$1")
-        else
-          usage_error "unknown command '$1'" "$(suggest "$1")"
-        fi ;;
+    help)
+      if [[ -n ${2:-} && $2 != -* ]]; then
+        command_help "$2"
+      else
+        usage
+      fi
+      exit 0
+      ;;
+    -*)
+      usage_error "unknown option '$1'"
+      ;;
+    *)
+      if [[ $FIRST_COMMAND != update ]]; then
+        usage_error "unknown command '$1'" "$(suggest "$1")"
+      fi
+      if [[ " ${ALL_UPDATE_STEPS[*]} " != *" $1 "* ]]; then
+        usage_error "unknown update step '$1'" "$(suggest "$1" "${ALL_UPDATE_STEPS[@]}")"
+      fi
+      REQUESTED_UPDATE_STEPS+=("$1")
+      ;;
   esac
   shift
 done
+
 if [[ $WANT_HELP == 1 ]]; then
-  if [[ -n $CMD ]]; then command_help "$CMD"; else usage; fi
+  if [[ -n $FIRST_COMMAND ]]; then
+    command_help "$FIRST_COMMAND"
+  else
+    usage
+  fi
   exit 0
 fi
-[[ -z $MODE ]] && { usage; exit 0; }
+if [[ -z $MODE ]]; then
+  usage
+  exit 0
+fi
 export DRY_RUN ASSUME_YES WITH_EXTRA
 
+# --- run -----------------------------------------------------------------------
+
 detect_operating_system
-printf '%sdotfiles%s · %s · %s%s\n' "$COLOUR_BOLD" "$COLOUR_RESET" "$(operating_system_name)" "$(path_with_tilde "$DOTFILES")" \
-  "$([[ $DRY_RUN == 1 ]] && printf '  %s(dry run: nothing will change)%s' "$COLOUR_YELLOW" "$COLOUR_RESET")"
+dry_run_notice=""
+if [[ $DRY_RUN == 1 ]]; then
+  dry_run_notice=$(printf '  %s(dry run: nothing will change)%s' "$COLOUR_YELLOW" "$COLOUR_RESET")
+fi
+printf '%sdotfiles%s · %s · %s%s\n' "$COLOUR_BOLD" "$COLOUR_RESET" "$(operating_system_name)" "$(path_with_tilde "$DOTFILES")" "$dry_run_notice"
 
 case $MODE in
-  doctor)  doctor; exit $? ;;
-  update)  update_all; exit 0 ;;
-  prune)   prune; exit 0 ;;
-  kde-save) kde_save; exit 0 ;;
-  check)   check_links; exit $? ;;
-  unlink)  unlink_all; exit 0 ;;
-  backup)  backup_config; exit 0 ;;
-  clean)   clean_legacy; print_info "backups: $(path_with_tilde "$BACKUP_DIR")"; exit 0 ;;
+  doctor)
+    doctor
+    exit $?
+    ;;
+  update)
+    update_all
+    exit 0
+    ;;
+  prune)
+    prune
+    exit 0
+    ;;
+  kde-save)
+    kde_save
+    exit 0
+    ;;
+  check)
+    check_links
+    exit $?
+    ;;
+  unlink)
+    unlink_all
+    exit 0
+    ;;
+  backup)
+    backup_config
+    exit 0
+    ;;
+  clean)
+    clean_legacy
+    print_info "backups: $(path_with_tilde "$BACKUP_DIRECTORY")"
+    exit 0
+    ;;
   backups)
-    list=$(_list_backups | sort)
-    if [[ -z $list ]]; then print_info "no backups in ~/.dotfiles-backup"
-    else while read -r d; do print_info "$(basename "$d")"; done <<<"$list"; fi
-    exit 0 ;;
-  restore) restore_backup "${RESTORE_FROM:-}"; exit 0 ;;
+    backup_folders=$(_list_backups | sort)
+    if [[ -z $backup_folders ]]; then
+      print_info "no backups in ~/.dotfiles-backup"
+    else
+      while read -r backup_folder; do
+        print_info "$(basename "$backup_folder")"
+      done <<<"$backup_folders"
+    fi
+    exit 0
+    ;;
+  restore)
+    restore_backup "${RESTORE_FROM:-}"
+    exit 0
+    ;;
 esac
 
-[[ ${#STEPS[@]} -eq 0 ]] && STEPS=("${ALL_STEPS[@]}")
+# install (all steps, or the ones named)
+if [[ ${#STEPS[@]} -eq 0 ]]; then
+  STEPS=("${ALL_STEPS[@]}")
+fi
 
 # Only the packages and docker steps need root; ask for the password once, up front.
 if [[ $DRY_RUN != 1 && $EUID -ne 0 ]] && is_linux && [[ " ${STEPS[*]} " == *" packages "* || " ${STEPS[*]} " == *" docker "* ]]; then
-  sudo -v || exit_with_error "sudo is required for system packages"
+  if ! sudo -v; then
+    exit_with_error "sudo is required for system packages"
+  fi
 fi
 
-total=${#STEPS[@]} n=0 started=$SECONDS
-SUMMARY=()
-plan=""; for s in "${STEPS[@]}"; do plan+="${plan:+ → }$s"; done
-printf '%s%s%s\n' "$COLOUR_DIM" "$plan" "$COLOUR_RESET"
+total_steps=${#STEPS[@]}
+step_number=0
+install_started_at=$SECONDS
+STEP_RESULTS=()
 
-for s in "${STEPS[@]}"; do
-  n=$((n + 1)) t0=$SECONDS STEP_SUMMARY=""
-  case $s in
-    packages)   print_stage_header $n "$total" "Packages";   install_packages ;;
-    link)       print_stage_header $n "$total" "Links";      link_all; link_vscode ;;
-    toolchains) print_stage_header $n "$total" "Toolchains"; install_toolchains ;;
-    docker)     print_stage_header $n "$total" "Docker";     install_docker ;;
-    fonts)      print_stage_header $n "$total" "Fonts";      install_fonts ;;
-    shell)      print_stage_header $n "$total" "Shell";      setup_shell; setup_tmux; setup_tldr; setup_nvim; install_vscode_extensions; setup_theme ;;
-    kde)        print_stage_header $n "$total" "KDE";        kde_apply ;;
+step_plan=""
+for step_name in "${STEPS[@]}"; do
+  step_plan+="${step_plan:+ → }$step_name"
+done
+printf '%s%s%s\n' "$COLOUR_DIM" "$step_plan" "$COLOUR_RESET"
+
+for step_name in "${STEPS[@]}"; do
+  step_number=$((step_number + 1))
+  step_started_at=$SECONDS
+  STEP_SUMMARY=""
+
+  case $step_name in
+    packages)
+      print_stage_header $step_number "$total_steps" "Packages"
+      install_packages
+      ;;
+    link)
+      print_stage_header $step_number "$total_steps" "Links"
+      link_all
+      link_vscode
+      ;;
+    toolchains)
+      print_stage_header $step_number "$total_steps" "Toolchains"
+      install_toolchains
+      ;;
+    docker)
+      print_stage_header $step_number "$total_steps" "Docker"
+      install_docker
+      ;;
+    fonts)
+      print_stage_header $step_number "$total_steps" "Fonts"
+      install_fonts
+      ;;
+    shell)
+      print_stage_header $step_number "$total_steps" "Shell"
+      setup_shell
+      setup_tmux
+      setup_tldr
+      setup_nvim
+      install_vscode_extensions
+      setup_theme
+      ;;
+    kde)
+      print_stage_header $step_number "$total_steps" "KDE"
+      kde_apply
+      ;;
   esac
-  took=$(format_duration $((SECONDS - t0)))
-  printf '  %sdone in %s%s\n' "$COLOUR_DIM" "$took" "$COLOUR_RESET"
-  SUMMARY+=("$(printf '%-11s%s%7s%s  %s' "$s" "$COLOUR_DIM" "$took" "$COLOUR_RESET" "$STEP_SUMMARY")")
+
+  step_duration=$(format_duration $((SECONDS - step_started_at)))
+  printf '  %sdone in %s%s\n' "$COLOUR_DIM" "$step_duration" "$COLOUR_RESET"
+  STEP_RESULTS+=("$(printf '%-11s%s%7s%s  %s' "$step_name" "$COLOUR_DIM" "$step_duration" "$COLOUR_RESET" "$STEP_SUMMARY")")
 done
 
-if (( total == ${#ALL_STEPS[@]} )); then done_label="All $total steps"; elif (( total == 1 )); then done_label="1 step"; else done_label="$total steps"; fi
-printf '\n%s✓ %s finished in %s%s\n' "$COLOUR_GREEN$COLOUR_BOLD" "$done_label" "$(format_duration $((SECONDS - started)))" "$COLOUR_RESET"
-for line in "${SUMMARY[@]}"; do printf '  %s\n' "$line"; done
-if [[ -n ${BACKUP_DIR:-} && -f $BACKUP_DIR/.manifest ]]; then
-  print_info "replaced files are in $(path_with_tilde "$BACKUP_DIR")  (undo: $DOTFILES_COMMAND restore)"
+if (( total_steps == ${#ALL_STEPS[@]} )); then
+  finished_label="All $total_steps steps"
+elif (( total_steps == 1 )); then
+  finished_label="1 step"
+else
+  finished_label="$total_steps steps"
 fi
-[[ $DRY_RUN == 1 ]] || printf '\n  next: %sexec zsh%s  (or open a new terminal)\n' "$COLOUR_BOLD" "$COLOUR_RESET"
+printf '\n%s✓ %s finished in %s%s\n' "$COLOUR_GREEN$COLOUR_BOLD" "$finished_label" "$(format_duration $((SECONDS - install_started_at)))" "$COLOUR_RESET"
+for step_result in "${STEP_RESULTS[@]}"; do
+  printf '  %s\n' "$step_result"
+done
+
+if [[ -n ${BACKUP_DIRECTORY:-} && -f $BACKUP_DIRECTORY/.manifest ]]; then
+  print_info "replaced files are in $(path_with_tilde "$BACKUP_DIRECTORY")  (undo: $DOTFILES_COMMAND restore)"
+fi
+if [[ $DRY_RUN != 1 ]]; then
+  printf '\n  next: %sexec zsh%s  (or open a new terminal)\n' "$COLOUR_BOLD" "$COLOUR_RESET"
+fi
