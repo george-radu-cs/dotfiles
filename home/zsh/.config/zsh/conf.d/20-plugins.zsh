@@ -1,7 +1,7 @@
 # Plugins via antidote. The plugin lists compile into static files that are
 # only rebuilt when a list changes, so normal startup just sources them.
 #
-#   plugins.txt       loaded before compinit (fpath, oh-my-zsh pieces, vi-mode)
+#   plugins.txt       loaded before compinit (fpath, oh-my-zsh pieces)
 #   plugins.post.txt  loaded after compinit (fzf-tab, autosuggestions, highlighting)
 #
 # Update plugins: `antidote update`, then `exec zsh`.
@@ -30,10 +30,6 @@ _has_aws() { (( $+commands[aws] )) }
 
 # The aws plugin would add $(aws_prompt_info) to RPROMPT; starship covers it.
 SHOW_AWS_PROMPT=false
-
-# zsh-vi-mode: load in "sourcing" mode so later key bindings (fzf, autosuggest)
-# are not overwritten when it initialises.
-ZVM_INIT_MODE=sourcing
 
 if [[ ! -d $_antidote_dir ]]; then
   print -P "%F{yellow}installing antidote…%f"
