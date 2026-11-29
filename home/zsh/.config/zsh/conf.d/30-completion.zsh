@@ -3,13 +3,21 @@
 # Generate a completion file for a tool, refreshed only when the binary changes.
 # (Replaces `source <(tool completion zsh)` running on every shell start.)
 _cache_completion() {
-  local name=$1; shift
-  (( $+commands[$name] )) || return
-  local out=$XDG_CACHE_HOME/zsh/completions/_$name bin=$commands[$name]
-  local src=$XDG_CACHE_HOME/zsh/completions/.$name.src
-  if [[ ! -s $out || $bin -nt $out || ! -r $src || $(<$src) != $bin ]]; then
-    "$@" >|"$out" 2>/dev/null || { rm -f "$out" "$src"; return; }
-    print -r -- "$bin" >|"$src"
+  local tool_name=$1
+  shift
+  if (( ! $+commands[$tool_name] )); then
+    return
+  fi
+
+  local completion_file=$XDG_CACHE_HOME/zsh/completions/_$tool_name
+  local tool_binary=$commands[$tool_name]
+  local binary_record=$XDG_CACHE_HOME/zsh/completions/.$tool_name.src
+  if [[ ! -s $completion_file || $tool_binary -nt $completion_file || ! -r $binary_record || $(<$binary_record) != $tool_binary ]]; then
+    if ! "$@" >|"$completion_file" 2>/dev/null; then
+      rm -f "$completion_file" "$binary_record"
+      return
+    fi
+    print -r -- "$tool_binary" >|"$binary_record"
   fi
 }
 _cache_completion doctl  doctl completion zsh
@@ -23,16 +31,25 @@ _cache_completion uv     uv generate-shell-completion zsh
 
 # compinit with a cached dump: full security check at most once a day.
 autoload -Uz compinit
-_zcompdump=$XDG_CACHE_HOME/zsh/zcompdump-$ZSH_VERSION
-if [[ -n $_zcompdump(#qN.mh+24) || ! -s $_zcompdump || $ZDOTDIR/completions -nt $_zcompdump ]]; then
-  compinit -d "$_zcompdump"
+_completion_dump_file=$XDG_CACHE_HOME/zsh/zcompdump-$ZSH_VERSION
+if [[ -n $_completion_dump_file(#qN.mh+24) || ! -s $_completion_dump_file || $ZDOTDIR/completions -nt $_completion_dump_file ]]; then
+  compinit -d "$_completion_dump_file"
 else
-  compinit -C -d "$_zcompdump"
+  compinit -C -d "$_completion_dump_file"
 fi
-for _cd in $_deferred_compdefs; do eval "compdef $_cd"; done
-unset _cd _deferred_compdefs
-{ [[ $_zcompdump.zwc -nt $_zcompdump ]] || zcompile "$_zcompdump" } &!
-unset _zcompdump
+
+for _deferred_call in $_deferred_compdef_calls; do
+  eval "compdef $_deferred_call"
+done
+unset _deferred_call _deferred_compdef_calls
+
+# Compile the dump in the background so the next start reads it faster.
+{
+  if [[ ! $_completion_dump_file.zwc -nt $_completion_dump_file ]]; then
+    zcompile "$_completion_dump_file"
+  fi
+} &!
+unset _completion_dump_file
 
 zstyle ':completion:*' matcher-list 'm:{a-zA-Z}={A-Za-z}' 'r:|=*' 'l:|=* r:|=*'
 zstyle ':completion:*' list-colors ${(s.:.)LS_COLORS}
@@ -50,7 +67,7 @@ zstyle ':fzf-tab:*' fzf-pad 4
 zstyle ':fzf-tab:*' switch-group '<' '>'
 zstyle ':fzf-tab:complete:(cd|z|__zoxide_z):*' fzf-preview 'eza -1 --color=always --icons=auto $realpath 2>/dev/null || ls -1 $realpath'
 
-_antidote_load plugins.post.txt
+_load_antidote_bundle plugins.post.txt
 
 ZSH_AUTOSUGGEST_STRATEGY=(history completion)
 ZSH_AUTOSUGGEST_BUFFER_MAX_SIZE=40

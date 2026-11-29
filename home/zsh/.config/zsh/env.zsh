@@ -5,20 +5,23 @@
 typeset -gU path fpath manpath
 
 # --- Homebrew (static equivalent of `brew shellenv`, no subprocess) ----------
-for _brew in /opt/homebrew /home/linuxbrew/.linuxbrew /usr/local; do
-  if [[ -x $_brew/bin/brew ]]; then
-    export HOMEBREW_PREFIX=$_brew
-    export HOMEBREW_CELLAR=$_brew/Cellar
-    if [[ $_brew == /opt/homebrew ]]; then export HOMEBREW_REPOSITORY=$_brew
-    else export HOMEBREW_REPOSITORY=$_brew/Homebrew; fi
-    path=($_brew/bin $_brew/sbin $path)
-    fpath=($_brew/share/zsh/site-functions $fpath)
-    manpath=($_brew/share/man $manpath '')
-    export INFOPATH="$_brew/share/info${INFOPATH:+:$INFOPATH}"
+for _homebrew_prefix in /opt/homebrew /home/linuxbrew/.linuxbrew /usr/local; do
+  if [[ -x $_homebrew_prefix/bin/brew ]]; then
+    export HOMEBREW_PREFIX=$_homebrew_prefix
+    export HOMEBREW_CELLAR=$_homebrew_prefix/Cellar
+    if [[ $_homebrew_prefix == /opt/homebrew ]]; then
+      export HOMEBREW_REPOSITORY=$_homebrew_prefix
+    else
+      export HOMEBREW_REPOSITORY=$_homebrew_prefix/Homebrew
+    fi
+    path=($_homebrew_prefix/bin $_homebrew_prefix/sbin $path)
+    fpath=($_homebrew_prefix/share/zsh/site-functions $fpath)
+    manpath=($_homebrew_prefix/share/man $manpath '')
+    export INFOPATH="$_homebrew_prefix/share/info${INFOPATH:+:$INFOPATH}"
     break
   fi
 done
-unset _brew
+unset _homebrew_prefix
 export HOMEBREW_NO_AUTO_UPDATE=1
 export HOMEBREW_NO_ENV_HINTS=1
 
@@ -51,7 +54,9 @@ path=(
 )
 
 # Perl modules installed for latexindent (lib/latex.sh)
-[[ -d $XDG_DATA_HOME/perl5/lib/perl5 ]] && export PERL5LIB="$XDG_DATA_HOME/perl5/lib/perl5${PERL5LIB:+:$PERL5LIB}"
+if [[ -d $XDG_DATA_HOME/perl5/lib/perl5 ]]; then
+  export PERL5LIB="$XDG_DATA_HOME/perl5/lib/perl5${PERL5LIB:+:$PERL5LIB}"
+fi
 
 # --- defaults ------------------------------------------------------------------
 export LANG="${LANG:-en_US.UTF-8}"

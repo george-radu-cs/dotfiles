@@ -3,4 +3,6 @@
 source "$ZDOTDIR/env.zsh"
 
 # Machine-specific login settings (untracked).
-[[ -r $ZDOTDIR/local.zprofile ]] && source "$ZDOTDIR/local.zprofile"
+if [[ -r $ZDOTDIR/local.zprofile ]]; then
+  source "$ZDOTDIR/local.zprofile"
+fi

@@ -7,7 +7,7 @@
 # Update plugins: `antidote update`, then `exec zsh`.
 
 export ANTIDOTE_HOME="$XDG_CACHE_HOME/antidote"
-_antidote_dir="$XDG_DATA_HOME/antidote"
+_antidote_directory="$XDG_DATA_HOME/antidote"
 
 # oh-my-zsh plugins expect these; we load single plugins, not the framework.
 export ZSH_CACHE_DIR="$XDG_CACHE_HOME/zsh/omz"
@@ -22,28 +22,35 @@ fpath=(
 
 # Plugins may call compdef before compinit exists; queue those calls and
 # replay them after compinit (conf.d/30-completion.zsh).
-typeset -ga _deferred_compdefs
-compdef() { _deferred_compdefs+=("${(j: :)${(q)@}}") }
+typeset -ga _deferred_compdef_calls
+compdef() {
+  _deferred_compdef_calls+=("${(j: :)${(q)@}}")
+}
 
 # antidote `conditional:` helpers (see plugins*.txt)
-_has_aws() { (( $+commands[aws] )) }
+_aws_cli_installed() {
+  (( $+commands[aws] ))
+}
 
 # The aws plugin would add $(aws_prompt_info) to RPROMPT; starship covers it.
 SHOW_AWS_PROMPT=false
 
-if [[ ! -d $_antidote_dir ]]; then
+if [[ ! -d $_antidote_directory ]]; then
   print -P "%F{yellow}installing antidote…%f"
-  git clone --depth=1 --quiet https://github.com/mattmc3/antidote.git "$_antidote_dir"
+  git clone --depth=1 --quiet https://github.com/mattmc3/antidote.git "$_antidote_directory"
 fi
 
 # Build (if stale) and source a static bundle for one plugin list.
-_antidote_load() {
-  local list=$ZDOTDIR/$1 out=$XDG_CACHE_HOME/zsh/${1:r}.zsh
-  if [[ ! $out -nt $list ]]; then
-    (( $+functions[antidote] )) || source "$_antidote_dir/antidote.zsh"
-    antidote bundle <"$list" >|"$out"
+_load_antidote_bundle() {
+  local plugin_list=$ZDOTDIR/$1
+  local bundle_file=$XDG_CACHE_HOME/zsh/${1:r}.zsh
+  if [[ ! $bundle_file -nt $plugin_list ]]; then
+    if (( ! $+functions[antidote] )); then
+      source "$_antidote_directory/antidote.zsh"
+    fi
+    antidote bundle <"$plugin_list" >|"$bundle_file"
   fi
-  source "$out"
+  source "$bundle_file"
 }
 
-_antidote_load plugins.txt
+_load_antidote_bundle plugins.txt
