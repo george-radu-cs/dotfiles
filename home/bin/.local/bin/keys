@@ -70,11 +70,17 @@ source_is_available() {
 index_is_outdated() {
   local source_name=$1
   local index_file=$INDEX_DIR/$source_name.tsv watched_path
-  [[ -e $index_file && ! $SCRIPT_PATH -nt $index_file ]] || return 0
+  if [[ ! -e $index_file || $SCRIPT_PATH -nt $index_file ]]; then   # no index yet, or this script changed
+    return 0
+  fi
   local -a watched_paths=("${(@P)${:-watched_paths_for_$source_name}}")
   for watched_path in $watched_paths; do
-    [[ -e $watched_path ]] || continue
-    [[ -n $(find -L "$watched_path" -newer "$index_file" -print -quit 2>/dev/null) ]] && return 0
+    if [[ ! -e $watched_path ]]; then
+      continue
+    fi
+    if [[ -n $(find -L "$watched_path" -newer "$index_file" -print -quit 2>/dev/null) ]]; then
+      return 0
+    fi
   done
   return 1
 }
@@ -218,7 +224,9 @@ LUA
   local grep_match leader_key
   for grep_match in ${(f)"$(grep -rnoE '"<[Ll]eader>[^"]+"' "$CONFIG_HOME/nvim/lua" 2>/dev/null)"}; do
     leader_key=${${grep_match#*:*:\"<[Ll]eader>}%\"}
-    [[ -n ${spec_file_for_leader_key[$leader_key]-} ]] && continue
+    if [[ -n ${spec_file_for_leader_key[$leader_key]-} ]]; then
+      continue
+    fi
     spec_file_for_leader_key[$leader_key]=${${grep_match%%:*}:A}
     spec_line_for_leader_key[$leader_key]=${${grep_match#*:}%%:*}
   done
@@ -227,7 +235,9 @@ LUA
   local output_line modes keys description command file line shown_keys
   local -a fields
   for output_line in ${(f)nvim_output}; do
-    [[ $output_line == "@@$TAB"* ]] || continue
+    if [[ $output_line != "@@$TAB"* ]]; then
+      continue
+    fi
     fields=("${(@ps:\t:)output_line}")   # keeps empty fields (read would merge them)
     modes=${fields[2]-} keys=${fields[3]-} description=${fields[4]-}
     command=${fields[5]-} file=${fields[6]-} line=${fields[7]-}
@@ -252,7 +262,9 @@ index_source_tmux() {
   local -a words
   while IFS= read -r config_line; do
     (( line_number++ ))
-    [[ $config_line == [[:space:]]#bind(|-key)[[:space:]]* ]] || continue
+    if [[ $config_line != [[:space:]]#bind(|-key)[[:space:]]* ]]; then
+      continue
+    fi
     words=(${(Q)${(z)config_line}})
     key_table=prefix word_index=2
     while [[ ${words[word_index]-} == -* ]]; do
@@ -275,14 +287,21 @@ index_source_tmux() {
   local prefix_key=${output_lines[1]-C-b}
   local output_line table_name binding key description context shown_key copy_mode_action
   for output_line in ${output_lines[2,-1]}; do
-    [[ $output_line == (root|prefix|copy-mode-vi)\|* ]] || continue
+    if [[ $output_line != (root|prefix|copy-mode-vi)\|* ]]; then
+      continue
+    fi
     table_name=${output_line%%\|*}
     binding=${${output_line#*\|}##[[:space:]]#}
     key=${binding%% *}
     description=${${binding#"$key"}##[[:space:]]#}
-    [[ $key == ([CMS]-)#(Mouse|Wheel|DoubleClick|TripleClick|SecondClick)* ]] && continue
+    if [[ $key == ([CMS]-)#(Mouse|Wheel|DoubleClick|TripleClick|SecondClick)* ]]; then
+      continue                                  # mouse bindings are not keys
+    fi
     shown_key=$key
-    [[ ${#shown_key} == 2 && $shown_key == \\* ]] && shown_key=${shown_key[2]}   # \; → ;
+    # \; → ;
+    if [[ ${#shown_key} == 2 && $shown_key == \\* ]]; then
+      shown_key=${shown_key[2]}
+    fi
     case $table_name in
       root) context=no-prefix ;;
       prefix) context=prefix shown_key="$prefix_key $shown_key" ;;
@@ -327,7 +346,9 @@ index_source_wezterm() {
       'Key Table: '*) table_name=${output_line#Key Table: }; continue ;;
       Mouse*) table_name=; continue ;;   # mouse tables are not keys
     esac
-    [[ -n $table_name && $output_line == $'\t'*'->'* ]] || continue
+    if [[ -z $table_name || $output_line != $'\t'*'->'* ]]; then
+      continue
+    fi
     # "\tSHIFT | CTRL   Tab   ->   ActivateTabRelative(-1)"
     keys_column=${${output_line#$'\t'}%%->*}
     action=${${output_line#*->}##[[:space:]]#}
@@ -341,7 +362,13 @@ index_source_wezterm() {
     key_parts=()
     for modifier in ${(s: | :)modifiers}; do
       case $modifier in
-        SUPER) [[ $OSTYPE == darwin* ]] && key_parts+=(Cmd) || key_parts+=(Super) ;;
+        SUPER)
+          if [[ $OSTYPE == darwin* ]]; then
+            key_parts+=(Cmd)
+          else
+            key_parts+=(Super)
+          fi
+          ;;
         CTRL) key_parts+=(Ctrl) ;;
         *) key_parts+=(${(C)modifier}) ;;
       esac
@@ -391,7 +418,11 @@ zle_key_to_readable() {
       if [[ $character == '[' ]]; then
         # Escape: either Meta for the next key, or a key of its own.
         if (( position <= length )); then meta_prefix=M-; continue; fi
-        [[ -n $meta_prefix ]] && readable_keys+=(Esc Esc) || readable_keys+=(Esc)
+        if [[ -n $meta_prefix ]]; then
+          readable_keys+=(Esc Esc)
+        else
+          readable_keys+=(Esc)
+        fi
       else
         case $character in
           '?') readable_keys+=(${meta_prefix}Backspace) ;;
@@ -462,7 +493,9 @@ ZSH
   zsh_output=$(DOTFILES_GREETING=0 zsh -ic "source ${(q)zsh_dump_script}" 2>/dev/null) || true
   # An interrupted shell (e.g. the popup closed mid-index) prints only part of
   # the list; fail so the previous index is kept.
-  [[ $zsh_output == *"alias$TAB"* && $zsh_output == *"binding$TAB"* ]] || return 1
+  if [[ $zsh_output != *"alias$TAB"* && $zsh_output == *"binding$TAB"* ]]; then
+    return 1
+  fi
 
   # Where each alias is defined: the plugin files antidote sources, then this
   # repo's files (sourced later, so they win).
@@ -499,12 +532,18 @@ ZSH
       binding)
         # `"key" widget`; ranges ("a"-"z") are plain typing.
         key_sequence=${entry% *} widget_name=${entry##* }
-        [[ $key_sequence == *\"-\"* ]] && continue
-        [[ $widget_name == (self-insert*|undefined-key|bracketed-paste|beep) ]] && continue
+        if [[ $key_sequence == *\"-\"* ]]; then
+          continue
+        fi
+        if [[ $widget_name == (self-insert*|undefined-key|bracketed-paste|beep) ]]; then
+          continue
+        fi
         zle_key_to_readable "$key_sequence"
         shown_key=$REPLY
         # Arrows etc. are bound under two escape codes; list each key once.
-        [[ -n ${keys_already_listed[$shown_key]-} ]] && continue
+        if [[ -n ${keys_already_listed[$shown_key]-} ]]; then
+          continue
+        fi
         keys_already_listed[$shown_key]=1
         zle_widget_to_words "$widget_name"
         print_index_row zsh key "$shown_key" "$REPLY" "" "" "bindkey $key_sequence $widget_name"
@@ -573,12 +612,22 @@ lazygit_key_to_readable() {
 index_source_lazygit() {
   local user_config
   user_config="$(lazygit --print-config-dir 2>/dev/null)/config.yml"
-  [[ -f $user_config ]] && user_config=${user_config:A} || user_config=
+  if [[ -f $user_config ]]; then
+    user_config=${user_config:A}
+  else
+    user_config=
+  fi
   # The defaults (`lazygit --config`), then your config.yml: a later value for
   # the same action wins. Prints "section<TAB>action<TAB>keys<TAB>line in config.yml".
   local lazygit_keybindings
   lazygit_keybindings=$(
-    { lazygit --config 2>/dev/null; print -r -- '@@user-config'; [[ -n $user_config ]] && cat "$user_config" } |
+    {
+      lazygit --config 2>/dev/null
+      print -r -- '@@user-config'
+      if [[ -n $user_config ]]; then
+        cat "$user_config"
+      fi
+    } |
     awk '
       function trim(text) { gsub(/^[ \t]+|[ \t]+$/, "", text); return text }
       /^@@user-config$/ { in_user_config = 1; in_keybinding = 0; line_number = 0; next }
@@ -614,7 +663,9 @@ index_source_lazygit() {
         }
       }'
   ) || return 1
-  [[ -n $lazygit_keybindings ]] || return 1
+  if [[ -z $lazygit_keybindings ]]; then
+    return 1
+  fi
 
   local output_line section action keys_value line key_item
   local -a fields key_items readable_keys
@@ -627,11 +678,15 @@ index_source_lazygit() {
     readable_keys=()
     for key_item in $key_items; do
       key_item=${${${key_item#[\"\']}%[\"\']}//[[:space:]]/}
-      [[ -z $key_item || $key_item == '<disabled>' ]] && continue
+      if [[ -z $key_item || $key_item == '<disabled>' ]]; then
+        continue
+      fi
       lazygit_key_to_readable "$key_item"
       readable_keys+=("$REPLY")
     done
-    (( $#readable_keys )) || continue
+    if ! (( $#readable_keys )); then
+      continue
+    fi
     camel_case_to_words "${action%-alt*}"   # "prevItem-alt" is a second key for prevItem
     print_index_row lazygit "$section" "${(j: / :)readable_keys}" "$REPLY" "$user_config" "$line" \
       "$section.$action: $keys_value"
@@ -672,12 +727,18 @@ index_source_kde() {
     if [[ $default_shortcut == *+ ]]; then default_shortcut+=","; (( field_number++ )); fi
     (( field_number++ ))
     action_name=${(j:,:)value_fields[field_number,-1]}
-    [[ -z $current_shortcut || $current_shortcut == none ]] && continue
+    if [[ -z $current_shortcut || $current_shortcut == none ]]; then
+      continue
+    fi
     current_shortcut=${current_shortcut//\\t/ / }   # several shortcuts: "Meta\tAlt+F1"
     component=${display_name_for_section[$section]:-${${${section##*\]\[}#\[}%\]}}
     # App launchers: [services][org.wezfurlong.wezterm.desktop] → wezterm
-    [[ $section == '[services]'* ]] && component=${${component%.desktop}##*.}
-    [[ $action_id == _launch ]] && action_name=${action_name:-Launch $component}
+    if [[ $section == '[services]'* ]]; then
+      component=${${component%.desktop}##*.}
+    fi
+    if [[ $action_id == _launch ]]; then
+      action_name=${action_name:-Launch $component}
+    fi
     print_index_row kde "$component" "$current_shortcut" "${action_name:-$action_id}" "$shortcuts_file" "$line_number" \
       "$component: $action_id (default: ${default_shortcut:-none})"
   done <"$shortcuts_file"
@@ -691,7 +752,9 @@ index_source_vscode() {
   local grep_match command_name
   for grep_match in ${(f)"$(grep -n '"command":' "$keybindings_file")"}; do
     command_name=${${grep_match#*\"command\":*\"}%%\"*}
-    [[ -n ${line_for_command[$command_name]-} ]] || line_for_command[$command_name]=${grep_match%%:*}
+    if [[ -z ${line_for_command[$command_name]-} ]]; then
+      line_for_command[$command_name]=${grep_match%%:*}
+    fi
   done
 
   # Removals ("-command") only switch a default off, so they are left out.
@@ -735,7 +798,9 @@ index_source_ideavim() {
       continue
     fi
     words=(${=file_line})
-    [[ ${words[1]} == (n|v|x|o|i|c|)(nore|)map ]] || continue
+    if [[ ${words[1]} != (n|v|x|o|i|c|)(nore|)map ]]; then
+      continue
+    fi
     mode=${${words[1]%map}%nore}
     words=(${words[2,-1]})
     while [[ ${words[1]-} == \<(silent|buffer|expr|nowait|unique)\> ]]; do words=(${words[2,-1]}); done
@@ -793,7 +858,9 @@ list_indexed_sources() {
   reply=()
   local source_name
   for source_name in $ALL_SOURCES; do
-    [[ -r $INDEX_DIR/$source_name.tsv ]] && source_is_available "$source_name" && reply+=("$source_name")
+    if [[ -r $INDEX_DIR/$source_name.tsv ]] && source_is_available "$source_name"; then
+      reply+=("$source_name")
+    fi
   done
 }
 
@@ -817,7 +884,9 @@ print_cheat_sheet_grid() {
     return
   fi
   local platform=linux
-  [[ $OSTYPE == darwin* ]] && platform=macos
+  if [[ $OSTYPE == darwin* ]]; then
+    platform=macos
+  fi
 
   # Read the groups: "H<TAB>heading" and "E<TAB>keys<TAB>description" lines.
   local -a groups
@@ -825,30 +894,46 @@ print_cheat_sheet_grid() {
   integer key_width=0 longest_description=0
   while IFS= read -r sheet_line; do
     if [[ $sheet_line == '## '* ]]; then
-      [[ -n $current_group ]] && groups+=("$current_group")
+      if [[ -n $current_group ]]; then
+        groups+=("$current_group")
+      fi
       current_group="H$TAB${sheet_line#\#\# }"
       continue
     fi
-    [[ -z ${sheet_line//[[:space:]]/} || $sheet_line == '#'* ]] && continue
+    if [[ -z ${sheet_line//[[:space:]]/} || $sheet_line == '#'* ]]; then
+      continue
+    fi
     if [[ $sheet_line == \[(macos|linux)\]* ]]; then
-      [[ $sheet_line == "[$platform]"* ]] || continue
+      if [[ $sheet_line != "[$platform]"* ]]; then
+        continue
+      fi
       sheet_line=${${sheet_line#\[*\]}##[[:space:]]#}
     fi
     keys=${sheet_line%%  *}                          # keys end at the first double space
     description=${${sheet_line#"$keys"}##[[:space:]]#}
-    (( ${#keys} > key_width )) && key_width=${#keys}
-    (( ${#description} > longest_description )) && longest_description=${#description}
+    if (( ${#keys} > key_width )); then
+      key_width=${#keys}
+    fi
+    if (( ${#description} > longest_description )); then
+      longest_description=${#description}
+    fi
     current_group+=${current_group:+$'\n'}"E$TAB$keys$TAB$description"
   done <"$cheat_sheet_file"
-  [[ -n $current_group ]] && groups+=("$current_group")
-  (( $#groups )) || return
+  if [[ -n $current_group ]]; then
+    groups+=("$current_group")
+  fi
+  if ! (( $#groups )); then
+    return
+  fi
 
   # Column: keys, two spaces, then the description (at most 40 characters).
   integer column_gap=3 key_gap=2
   integer description_width=$(( longest_description < 40 ? longest_description : 40 ))
   integer column_width=$(( key_width + key_gap + description_width ))
   integer column_count=$(( (available_width + column_gap) / (column_width + column_gap) ))
-  (( column_count < 1 )) && column_count=1
+  if (( column_count < 1 )); then
+    column_count=1
+  fi
   integer total_lines=0 group
   for group in {1..$#groups}; do
     total_lines+=$(( ${#${(f)groups[group]}} + 1 ))
@@ -865,7 +950,10 @@ print_cheat_sheet_grid() {
     if (( row > 0 && row + 1 + group_size > target_height && column < column_count )); then
       (( column++ )); row=0
     fi
-    (( row > 0 )) && (( row++ ))                     # blank line between groups
+    # blank line between groups
+    if (( row > 0 )); then
+      (( row++ ))
+    fi
     for group_line in ${(f)groups[group]}; do
       (( row++ ))
       entry_fields=("${(@ps:\t:)group_line}")
@@ -874,14 +962,18 @@ print_cheat_sheet_grid() {
         styled_text=$heading_style$plain_text$reset_style
       else
         keys=${entry_fields[2]} description=${entry_fields[3]-}
-        (( ${#description} > description_width )) && description="${description[1,description_width-1]}…"
+        if (( ${#description} > description_width )); then
+          description="${description[1,description_width-1]}…"
+        fi
         plain_text="${(r:key_width+key_gap:)keys}$description"
         styled_text="$key_style${(r:key_width:)keys}$reset_style${(l:key_gap:)${:-}}$description"
       fi
       cell_text[$column,$row]=$styled_text
       cell_width[$column,$row]=${#plain_text}
     done
-    (( row > tallest_column )) && tallest_column=$row
+    if (( row > tallest_column )); then
+      tallest_column=$row
+    fi
   done
 
   local output_row padding
@@ -942,12 +1034,20 @@ print_switch_actions() {
   local current_source
   current_source=$(<"$ACTIVE_SOURCE_FILE" 2>/dev/null) || current_source=${cycle[1]}
   integer current_position=${cycle[(Ie)$current_source]}
-  (( current_position )) || current_position=1
+  if ! (( current_position )); then
+    current_position=1
+  fi
   local new_source
   case $target in
     next) new_source=${cycle[current_position % $#cycle + 1]} ;;
     previous) new_source=${cycle[(current_position + $#cycle - 2) % $#cycle + 1]} ;;
-    *) (( ${cycle[(Ie)$target]} )) && new_source=$target || new_source=$current_source ;;
+    *)
+      if (( ${cycle[(Ie)$target]} )); then
+        new_source=$target
+      else
+        new_source=$current_source
+      fi
+      ;;
   esac
   print -r -- "$new_source" >|"$ACTIVE_SOURCE_FILE"
   local quoted_script_path=${(q)SCRIPT_PATH}
@@ -966,11 +1066,15 @@ while (( $# )); do
     --popup) popup_layout=1 ;;
     --for-program) program_in_pane=${2-}; shift ;;
     --open)  # internal, fzf Enter: --open <file> [line]
-      [[ -n ${2-} ]] || exit 0
+      if [[ -z ${2-} ]]; then
+        exit 0
+      fi
       exec ${=${VISUAL:-${EDITOR:-nvim}}} ${3:++$3} "$2" ;;
     --describe)  # internal, fzf details pane: --describe <file> <line> <details>
       print -r -- "${4-}"
-      [[ -n ${2-} ]] && print -r -- "defined in ${2/#$HOME/~}${3:+:$3}"
+      if [[ -n ${2-} ]]; then
+        print -r -- "defined in ${2/#$HOME/~}${3:+:$3}"
+      fi
       exit 0 ;;
     --rows) print_rows "${2-all}"; exit 0 ;;                       # internal: fzf reload
     --header) print_header "${2-all}"; exit 0 ;;                   # internal: fzf header
@@ -984,18 +1088,26 @@ while (( $# )); do
 done
 
 interactive=1
-(( print_plain )) || [[ ! -t 1 ]] || (( ! $+commands[fzf] )) && interactive=0
+if (( print_plain )) || [[ ! -t 1 ]] || (( ! $+commands[fzf] )); then
+  interactive=0
+fi
 
 # Build the indexes: the requested sources for --print, all of them otherwise
 # (so you can switch between programs in the window).
 typeset -a sources_to_index=($requested_sources)
-(( interactive || ! $#sources_to_index )) && sources_to_index=($ALL_SOURCES)
+if (( interactive || ! $#sources_to_index )); then
+  sources_to_index=($ALL_SOURCES)
+fi
 mkdir -p "$INDEX_DIR"
 for source_name in $sources_to_index; do
-  source_is_available "$source_name" || continue
+  if ! source_is_available "$source_name"; then
+    continue
+  fi
   index_file=$INDEX_DIR/$source_name.tsv
   if (( force_refresh )) || index_is_outdated "$source_name"; then
-    [[ $source_name == nvim ]] && print -u2 "keys: indexing Neovim keymaps (a few seconds; cached afterwards)…"
+    if [[ $source_name == nvim ]]; then
+      print -u2 "keys: indexing Neovim keymaps (a few seconds; cached afterwards)…"
+    fi
     # Keep the previous index if indexing fails or finds nothing.
     if "index_source_$source_name" >|"$index_file.tmp" 2>/dev/null \
         && [[ -s $index_file.tmp || ! -e $index_file ]]; then
@@ -1008,15 +1120,23 @@ for source_name in $sources_to_index; do
 done
 list_indexed_sources
 typeset -a indexed_sources=($reply)
-(( $#indexed_sources )) || { print -u2 "keys: nothing to show"; exit 1; }
+if ! (( $#indexed_sources )); then
+  { print -u2 "keys: nothing to show"; exit 1; }
+fi
 
 if (( ! interactive )); then
-  (( $#requested_sources )) || requested_sources=($indexed_sources)
+  if ! (( $#requested_sources )); then
+    requested_sources=($indexed_sources)
+  fi
   typeset -a index_files=()
   for source_name in $requested_sources; do
-    [[ -r $INDEX_DIR/$source_name.tsv ]] && index_files+=("$INDEX_DIR/$source_name.tsv")
+    if [[ -r $INDEX_DIR/$source_name.tsv ]]; then
+      index_files+=("$INDEX_DIR/$source_name.tsv")
+    fi
   done
-  (( $#index_files )) || exit 0
+  if ! (( $#index_files )); then
+    exit 0
+  fi
   cat $index_files | format_rows_for_display 0 | cut -f1 | {
     if (( $#search_words )); then grep -i -- "${(j: :)search_words}"; else cat; fi
   }
@@ -1037,7 +1157,9 @@ elif [[ -n $program_in_pane ]]; then
 else
   start_source=zsh
 fi
-(( ${indexed_sources[(Ie)$start_source]} )) || start_source=${indexed_sources[1]}
+if (( ! ${indexed_sources[(Ie)$start_source]} )); then
+  start_source=${indexed_sources[1]}
+fi
 print -r -- "$start_source" >|"$ACTIVE_SOURCE_FILE"
 
 quoted_script_path=${(q)SCRIPT_PATH}
@@ -1056,7 +1178,9 @@ typeset -a fzf_options=(
 integer source_number=0
 for source_name in $indexed_sources; do
   (( source_number++ ))
-  (( source_number <= 9 )) && fzf_options+=(--bind "alt-${source_number}:transform($quoted_script_path --switch-source $source_name)")
+  if (( source_number <= 9 )); then
+    fzf_options+=(--bind "alt-${source_number}:transform($quoted_script_path --switch-source $source_name)")
+  fi
 done
 if (( popup_layout )); then
   fzf_options+=(--height 100% --border none)
