@@ -191,7 +191,8 @@ confirm() {
 # --- checklist -----------------------------------------------------------------
 
 # A checklist on the terminal: ↑/↓ or j/k move, space ticks, a ticks all or
-# none, enter confirms, q or esc cancels (nothing ticked).
+# none, enter confirms, q or esc cancels (nothing ticked). Lists taller than the
+# terminal scroll; lines are cut to the terminal width.
 #   in:  CHECKLIST_LABELS, CHECKLIST_DESCRIPTIONS, CHECKLIST_SELECTED (1 = ticked)
 #   out: CHECKLIST_SELECTED
 # choose_with_checklist "<title>" "<what enter does, e.g. enter update>"
@@ -199,13 +200,32 @@ choose_with_checklist() {
   local title=$1 enter_hint=$2
   local item_count=${#CHECKLIST_LABELS[@]} cursor_row=0 item_index
 
-  # Labels line up in one column, at least 13 characters wide.
+  # Labels line up in one column, at least 13 and at most 60 characters wide.
   CHECKLIST_LABEL_WIDTH=13
   for ((item_index = 0; item_index < item_count; item_index++)); do
     if (( ${#CHECKLIST_LABELS[item_index]} > CHECKLIST_LABEL_WIDTH )); then
       CHECKLIST_LABEL_WIDTH=${#CHECKLIST_LABELS[item_index]}
     fi
   done
+  if (( CHECKLIST_LABEL_WIDTH > 60 )); then
+    CHECKLIST_LABEL_WIDTH=60
+  fi
+
+  # Show as many rows as fit; longer lists scroll with the cursor.
+  CHECKLIST_TERMINAL_WIDTH=$(tput cols 2>/dev/null || echo 100)
+  local terminal_height
+  terminal_height=$(tput lines 2>/dev/null || echo 30)
+  CHECKLIST_VISIBLE_ROWS=$item_count
+  CHECKLIST_SCROLLS=0
+  if (( item_count > terminal_height - 6 )); then
+    CHECKLIST_VISIBLE_ROWS=$(( terminal_height - 6 ))
+    if (( CHECKLIST_VISIBLE_ROWS < 3 )); then
+      CHECKLIST_VISIBLE_ROWS=3
+    fi
+    CHECKLIST_SCROLLS=1
+  fi
+  CHECKLIST_TOP_ROW=0
+  local drawn_lines=$(( CHECKLIST_VISIBLE_ROWS + CHECKLIST_SCROLLS ))
 
   printf '\n%s%s%s  %s\n' "$COLOUR_BOLD" "$title" "$COLOUR_RESET" \
     "$(dimmed "↑↓ move · space select · a all/none · $enter_hint · q cancel")"
@@ -268,7 +288,14 @@ choose_with_checklist() {
         ;;
     esac
 
-    printf '\e[%dA' "$item_count"        # back to the first row and redraw
+    # Keep the cursor inside the visible window.
+    if (( cursor_row < CHECKLIST_TOP_ROW )); then
+      CHECKLIST_TOP_ROW=$cursor_row
+    elif (( cursor_row >= CHECKLIST_TOP_ROW + CHECKLIST_VISIBLE_ROWS )); then
+      CHECKLIST_TOP_ROW=$(( cursor_row - CHECKLIST_VISIBLE_ROWS + 1 ))
+    fi
+
+    printf '\e[%dA' "$drawn_lines"       # back to the first row and redraw
     _draw_checklist "$cursor_row"
   done
 
@@ -277,16 +304,30 @@ choose_with_checklist() {
   trap - INT
 }
 
+# "…/start of a long text" → at most <width> characters, keeping the end.
+_shorten_from_left() {
+  local text=$1 width=$2
+  if (( ${#text} > width )); then
+    printf '…%s' "${text:$(( ${#text} - width + 1 ))}"
+  else
+    printf '%s' "$text"
+  fi
+}
+
 _draw_checklist() {
-  local cursor_row=$1 item_index checkbox pointer label
-  for ((item_index = 0; item_index < ${#CHECKLIST_LABELS[@]}; item_index++)); do
+  local cursor_row=$1 item_index checkbox pointer label description
+  local last_row=$(( CHECKLIST_TOP_ROW + CHECKLIST_VISIBLE_ROWS ))
+  # Room left for the description: "  ❯ [x] <label> <description>"
+  local description_width=$(( CHECKLIST_TERMINAL_WIDTH - CHECKLIST_LABEL_WIDTH - 10 ))
+
+  for ((item_index = CHECKLIST_TOP_ROW; item_index < last_row; item_index++)); do
     if [[ ${CHECKLIST_SELECTED[item_index]} == 1 ]]; then
       checkbox="${COLOUR_GREEN}[x]${COLOUR_RESET}"
     else
       checkbox="[ ]"
     fi
 
-    printf -v label "%-${CHECKLIST_LABEL_WIDTH}s" "${CHECKLIST_LABELS[item_index]}"
+    printf -v label "%-${CHECKLIST_LABEL_WIDTH}s" "$(_shorten_from_left "${CHECKLIST_LABELS[item_index]}" "$CHECKLIST_LABEL_WIDTH")"
     if (( item_index == cursor_row )); then
       pointer="${COLOUR_BLUE}❯${COLOUR_RESET}"
       label="${COLOUR_BOLD}${label}${COLOUR_RESET}"
@@ -294,8 +335,16 @@ _draw_checklist() {
       pointer=" "
     fi
 
-    printf '\e[2K  %s %s %s %s\n' "$pointer" "$checkbox" "$label" "$(dimmed "${CHECKLIST_DESCRIPTIONS[item_index]}")"
+    description=${CHECKLIST_DESCRIPTIONS[item_index]}
+    if (( description_width > 0 && ${#description} > description_width )); then
+      description="${description:0:$(( description_width - 1 ))}…"
+    fi
+    printf '\e[2K  %s %s %s %s\n' "$pointer" "$checkbox" "$label" "$(dimmed "$description")"
   done
+
+  if (( CHECKLIST_SCROLLS == 1 )); then
+    printf '\e[2K  %s\n' "$(dimmed "rows $(( CHECKLIST_TOP_ROW + 1 ))–$last_row of ${#CHECKLIST_LABELS[@]} · ↑↓ scrolls")"
+  fi
 }
 
 # --- platform ------------------------------------------------------------------

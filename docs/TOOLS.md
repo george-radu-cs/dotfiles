@@ -217,7 +217,8 @@ curl -s https://api.github.com/repos/neovim/neovim | jq '{stars: .stargazers_cou
 ### Clean up disk space
 
 ```sh
-dotctl tidy              # report what can go, then pick in a checklist (build output, caches, Docker)
+dotctl tidy              # pick checks, see a report, then choose per folder what to remove
+dotctl tidy jetbrains go # only these checks (Tab completes the names)
 dotctl tidy --report --big-files   # only look, including files over 1 GB
 dust ~                   # which folders take the most space
 fd -t f -S +500M ~       # files bigger than 500 MB in your home folder
@@ -358,7 +359,7 @@ dotctl doctor           # health report with fixes
 dotctl update           # pick what to upgrade (enter alone: everything)
 dotctl update nvim      # only one step (system mise rust tldr zsh tmux nvim texlive)
 dotctl prune            # list packages the repo no longer manages (-y removes them)
-dotctl tidy             # free disk space: old build output, caches, Docker (report, then choose)
+dotctl tidy             # free disk space: pick checks, see a report, choose per folder
 dotctl kde-save         # Linux: save this machine's KDE Plasma settings into the repo
 dotctl help <command>   # details for any command
 theme kanagawa-wave             # switch the colour theme everywhere (theme alone lists them)

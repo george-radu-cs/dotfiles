@@ -33,7 +33,7 @@ ${COLOUR_BOLD}Maintenance:${COLOUR_RESET}
   doctor         health report: links, packages, toolchains, Neovim, LaTeX, Docker
   update [STEP…] upgrade packages, mise, Rust, zsh/tmux/Neovim plugins (asks which)
   prune          list what is installed but no longer managed (-y removes it)
-  tidy           free disk space: build output, caches, Docker (report, then choose)
+  tidy [CHECK…]  free disk space: pick checks, see a report, choose per folder
   kde-save       Linux: save this machine's KDE Plasma settings into kde/
 
 ${COLOUR_BOLD}Backups:${COLOUR_RESET}
@@ -181,22 +181,25 @@ every step selected: space toggles one, a selects all or none, enter starts
   $DOTFILES_COMMAND update nvim zsh    only these steps, no checklist
   $DOTFILES_COMMAND update -y          everything, no checklist (also when not in a terminal)
 Commit lazy-lock.json afterwards so every machine uses the same plugins." ;;
-    tidy) help_text="Find what takes disk space and can go, show a report, then pick what to
-remove in a checklist (safe caches and build output of projects untouched for
-30+ days start ticked). Asks before removing anything.
-  Projects  node_modules, Rust/Maven target/, Gradle and CMake build/, .venv,
-            Zig and Dart caches in ~/Personal, ~/Work, ~/Projects, ~/src, …
-  Caches    Go, npm, Bun, uv, pip, Maven, Gradle, Cargo, mise, Homebrew,
-            Xcode DerivedData, pacman/dnf/apt, system logs, Trash
-  Docker    build cache, unused images, stopped containers, unused volumes
-Tools' own cleanup commands are used where they exist (go clean, brew cleanup,
-docker … prune). Items are marked safe, rebuild or careful.
+    tidy) help_text="Free disk space in four steps:
+  1. pick what to look at (a checklist that remembers your last choice), or
+     name the checks:  $DOTFILES_COMMAND tidy jetbrains docker go
+  2. a report: what each check found and how much space it takes
+  3. one checklist per check, split per folder where it makes sense (each
+     project's node_modules, each JetBrains IDE version, each emulator, …)
+  4. one confirmation, then everything chosen is removed
 
-  $DOTFILES_COMMAND tidy --report            only the report
+Checks: projects go node bun python java rust mise homebrew jetbrains vscode
+neovim texlive flutter android xcode docker logs backups system (only those
+this machine has are offered). Items are marked safe, rebuild or careful;
+safe ones and build output of projects untouched for 30+ days start ticked,
+careful ones never. Tools' own cleanup commands are used where they exist.
+
+  $DOTFILES_COMMAND tidy --report            only the report, with every item
   $DOTFILES_COMMAND tidy -n                  choose, then show what would run
-  $DOTFILES_COMMAND tidy -y                  remove what is ticked by default, no questions
+  $DOTFILES_COMMAND tidy -y                  every check, remove what starts ticked, no questions
   $DOTFILES_COMMAND tidy --older-than 60     'old' projects: untouched 60+ days
-  $DOTFILES_COMMAND tidy --path ~/Work       search this folder (repeatable)
+  $DOTFILES_COMMAND tidy --path ~/Work       search this folder for projects (repeatable)
   $DOTFILES_COMMAND tidy --report --big-files  also list files over 1 GB in ~" ;;
     prune) help_text="List what is installed but no longer managed by the repo:
 Homebrew packages in neither Brewfile (macOS) and mise tool versions no config
@@ -239,6 +242,17 @@ FIRST_COMMAND=""            # for `<command> --help`
 WANT_HELP=0
 REQUESTED_UPDATE_STEPS=()   # update: the steps named on the command line
 while [[ $# -gt 0 ]]; do
+  # After `tidy`, words are check names, even those that are also commands
+  # (docker, backups): `dotctl tidy docker` must not start the docker step.
+  if [[ $FIRST_COMMAND == tidy && $1 != -* ]]; then
+    if [[ " ${TIDY_CHECK_IDS[*]} " != *" $1 "* ]]; then
+      usage_error "unknown tidy check '$1' (checks: ${TIDY_CHECK_IDS[*]})" "$(suggest "$1" "${TIDY_CHECK_IDS[@]}")"
+    fi
+    TIDY_REQUESTED_CHECKS+=("$1")
+    shift
+    continue
+  fi
+
   case $1 in
     install|packages|link|toolchains|docker|fonts|shell|kde|kde-save|doctor|update|prune|tidy|check|unlink|clean|backup|backups|restore)
       if [[ -z $FIRST_COMMAND ]]; then
@@ -301,13 +315,14 @@ while [[ $# -gt 0 ]]; do
       usage_error "unknown option '$1'"
       ;;
     *)
-      if [[ $FIRST_COMMAND != update ]]; then
+      if [[ $FIRST_COMMAND == update ]]; then
+        if [[ " ${ALL_UPDATE_STEPS[*]} " != *" $1 "* ]]; then
+          usage_error "unknown update step '$1'" "$(suggest "$1" "${ALL_UPDATE_STEPS[@]}")"
+        fi
+        REQUESTED_UPDATE_STEPS+=("$1")
+      else
         usage_error "unknown command '$1'" "$(suggest "$1")"
       fi
-      if [[ " ${ALL_UPDATE_STEPS[*]} " != *" $1 "* ]]; then
-        usage_error "unknown update step '$1'" "$(suggest "$1" "${ALL_UPDATE_STEPS[@]}")"
-      fi
-      REQUESTED_UPDATE_STEPS+=("$1")
       ;;
   esac
   shift

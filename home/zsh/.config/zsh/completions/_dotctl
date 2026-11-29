@@ -1,7 +1,7 @@
 #compdef dotctl bootstrap.sh -p */bootstrap.sh
 # Completion for the dotfiles bootstrap: dotctl <command> [options] (or ./bootstrap.sh)
 
-local -a commands steps backups update_steps
+local -a commands steps backups update_steps tidy_checks
 commands=(
   'install:run every setup step in order'
   'packages:system packages (Homebrew / pacman / dnf / apt) and mise'
@@ -14,7 +14,7 @@ commands=(
   'doctor:health report with fixes'
   'update:upgrade packages, toolchains and plugins (choose which)'
   'prune:list (or with -y remove) unmanaged packages'
-  'tidy:free disk space: build output, caches, Docker (report, then choose)'
+  'tidy:free disk space: pick checks, see a report, choose per folder'
   'kde-save:save the KDE Plasma settings of this machine into kde/ (Linux)'
   'backup:copy the current config, change nothing'
   'clean:move leftovers of an old setup into a backup'
@@ -25,6 +25,28 @@ commands=(
   'help:show help for a command'
 )
 steps=(packages link toolchains docker fonts shell kde)
+tidy_checks=(
+  'projects:build output in your code folders'
+  'go:build and module cache'
+  'node:npm cache, pnpm store, Yarn cache'
+  'bun:package cache'
+  'python:uv and pip caches'
+  'java:Maven repository, Gradle caches and versions'
+  'rust:Cargo registry, extra toolchains'
+  'mise:download cache, unused tool versions'
+  'homebrew:old versions and downloads'
+  'jetbrains:caches, logs, settings of IDE versions'
+  'vscode:caches and logs'
+  'neovim:Mason packages, caches, logs'
+  'texlive:update backups, older years'
+  'flutter:pub cache'
+  'android:system images, emulators, old build tools'
+  'xcode:DerivedData, archives, simulators'
+  'docker:build cache, images, containers, volumes'
+  'logs:application logs or the journal'
+  'backups:snapshots in ~/.dotfiles-backup'
+  'system:package cache, orphans, old kernels, Trash (Linux)'
+)
 update_steps=(
   'system:Homebrew / pacman / dnf / apt'
   'mise:mise tools (and mise itself on Linux)'
@@ -58,6 +80,8 @@ case $state in
         _describe -t steps 'step' steps ;;
       update)
         _describe -t update_steps 'update step' update_steps ;;
+      tidy)
+        _describe -t tidy_checks 'tidy check' tidy_checks ;;
     esac
     _arguments \
       '(-n --dry-run)'{-n,--dry-run}'[print what would happen, change nothing]' \
