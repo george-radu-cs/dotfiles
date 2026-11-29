@@ -43,6 +43,10 @@ zstyle ':completion:*' cache-path "$XDG_CACHE_HOME/zsh/zcompcache"
 zstyle ':completion:*:git-checkout:*' sort false
 
 zstyle ':fzf-tab:*' use-fzf-default-opts yes
+# The list is sized to the candidates plus fzf-pad lines (up to 2/3 of the
+# screen). Our fzf defaults add a border (2 lines) to the prompt and separator
+# lines, so pad 4 shows every candidate of a short list without scrolling.
+zstyle ':fzf-tab:*' fzf-pad 4
 zstyle ':fzf-tab:*' switch-group '<' '>'
 zstyle ':fzf-tab:complete:(cd|z|__zoxide_z):*' fzf-preview 'eza -1 --color=always --icons=auto $realpath 2>/dev/null || ls -1 $realpath'
 
