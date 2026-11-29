@@ -14,11 +14,11 @@ done
 
 usage() {
   cat <<EOF
-${_c_bold}Usage:${_c_reset} $DOTFILES_CMD <command> [options]
+${COLOUR_BOLD}Usage:${COLOUR_RESET} $DOTFILES_COMMAND <command> [options]
 
 Set up this machine from the repo. Running without a command shows this help.
 
-${_c_bold}Setup:${_c_reset}
+${COLOUR_BOLD}Setup:${COLOUR_RESET}
   install        run every step below, in order (new machine, or to re-sync)
   packages       system packages: Brewfile / pacman / dnf / apt, and mise
   link           symlink home/* into \$HOME and VS Code's settings (files in the way are backed up)
@@ -27,15 +27,15 @@ ${_c_bold}Setup:${_c_reset}
   fonts          JetBrainsMono Nerd Font
   shell          login shell, zsh/tmux/Neovim plugins, VS Code extensions, theme
   kde            Linux: KDE Plasma settings saved in kde/ (see kde-save)
-                 Steps can be combined: $DOTFILES_CMD link shell
+                 Steps can be combined: $DOTFILES_COMMAND link shell
 
-${_c_bold}Maintenance:${_c_reset}
+${COLOUR_BOLD}Maintenance:${COLOUR_RESET}
   doctor         health report: links, packages, toolchains, Neovim, LaTeX, Docker
   update [STEP…] upgrade packages, mise, Rust, zsh/tmux/Neovim plugins (asks which)
   prune          list what is installed but no longer managed (-y removes it)
   kde-save       Linux: save this machine's KDE Plasma settings into kde/
 
-${_c_bold}Backups:${_c_reset}
+${COLOUR_BOLD}Backups:${COLOUR_RESET}
   backup         copy the current config and shell history, change nothing
   clean          move leftovers of an old setup (zinit, p10k, …) into a backup
   backups        list backups
@@ -43,22 +43,22 @@ ${_c_bold}Backups:${_c_reset}
   check          report missing or broken links
   unlink         remove every link this repo created
 
-${_c_bold}Options:${_c_reset}
+${COLOUR_BOLD}Options:${COLOUR_RESET}
   -n, --dry-run  print what would happen, change nothing
       --extra    with packages/install on macOS: also install Brewfile.extra
   -y, --yes      with prune: remove the listed items; with update: no menu, update all
   -h, --help     show this help; with a command, help for that command
 
-${_c_bold}Examples:${_c_reset}
-  $DOTFILES_CMD install -n      preview a full install
-  $DOTFILES_CMD backup          snapshot first
-  $DOTFILES_CMD install         set everything up
-  $DOTFILES_CMD link            re-link after adding a config
-  $DOTFILES_CMD doctor          check that everything is healthy
-  $DOTFILES_CMD update          choose what to upgrade (enter: everything)
-  $DOTFILES_CMD update nvim zsh only those steps
-  $DOTFILES_CMD restore         undo the last change
-  $DOTFILES_CMD help restore    details for one command
+${COLOUR_BOLD}Examples:${COLOUR_RESET}
+  $DOTFILES_COMMAND install -n      preview a full install
+  $DOTFILES_COMMAND backup          snapshot first
+  $DOTFILES_COMMAND install         set everything up
+  $DOTFILES_COMMAND link            re-link after adding a config
+  $DOTFILES_COMMAND doctor          check that everything is healthy
+  $DOTFILES_COMMAND update          choose what to upgrade (enter: everything)
+  $DOTFILES_COMMAND update nvim zsh only those steps
+  $DOTFILES_COMMAND restore         undo the last change
+  $DOTFILES_COMMAND help restore    details for one command
 EOF
 }
 
@@ -95,8 +95,8 @@ command_help() {
 Use it on a new machine, or again later to bring a machine back in line with the
 repo. Steps that have nothing to do finish immediately.
 
-  $DOTFILES_CMD install -n        preview, change nothing
-  $DOTFILES_CMD install --extra   also install packages/Brewfile.extra (macOS)" ;;
+  $DOTFILES_COMMAND install -n        preview, change nothing
+  $DOTFILES_COMMAND install --extra   also install packages/Brewfile.extra (macOS)" ;;
     packages) text="Install system packages. Installed packages are never upgraded.
 
   macOS   Xcode Command Line Tools, Homebrew, packages/Brewfile
@@ -129,15 +129,15 @@ to ~/.local/state/zsh/history, install antidote and the tmux plugins, restore
 Neovim plugins from lazy-lock.json, and apply the default theme if none is set." ;;
     backup) text="Copy everything this repo manages (plus shell history) to
 ~/.dotfiles-backup/<date>/. Nothing is changed. Linked files are stored with
-their real contents. Bring a snapshot back with: $DOTFILES_CMD restore <name>" ;;
+their real contents. Bring a snapshot back with: $DOTFILES_COMMAND restore <name>" ;;
     clean) text="Move leftovers of an old setup (zinit, ~/.tmux, p10k caches, .zcompdump files,
 nvim.bak, neofetch config) into ~/.dotfiles-backup/<date>/. Undo with 'restore'." ;;
     backups) text="List the backups in ~/.dotfiles-backup that 'restore' can bring back." ;;
-    restore) text="Undo the newest backup, or the one named: $DOTFILES_CMD restore <name>
+    restore) text="Undo the newest backup, or the one named: $DOTFILES_COMMAND restore <name>
 
 Removes this repo's links, deletes files the bootstrap created, and moves the
 backed-up files back. Whatever is in the way is backed up first, so a restore
-can itself be undone. List backups with: $DOTFILES_CMD backups" ;;
+can itself be undone. List backups with: $DOTFILES_COMMAND backups" ;;
     doctor) text="Read-only health report, with a fix for every problem it finds:
 links, login shell and zsh startup time, missing or outdated packages and mise
 tools, Rust, several copies of the same tool on PATH, Neovim startup warnings
@@ -155,13 +155,13 @@ every step selected: space toggles one, a selects all or none, enter starts
   nvim       Neovim: lazy.nvim plugins, then treesitter parsers, then Mason tools
   texlive    TeX Live through tlmgr on macOS (asks for your password)
 
-  $DOTFILES_CMD update             choose in the checklist
-  $DOTFILES_CMD update nvim zsh    only these steps, no checklist
-  $DOTFILES_CMD update -y          everything, no checklist (also when not in a terminal)
+  $DOTFILES_COMMAND update             choose in the checklist
+  $DOTFILES_COMMAND update nvim zsh    only these steps, no checklist
+  $DOTFILES_COMMAND update -y          everything, no checklist (also when not in a terminal)
 Commit lazy-lock.json afterwards so every machine uses the same plugins." ;;
     prune) text="List what is installed but no longer managed by the repo:
 Homebrew packages in neither Brewfile (macOS) and mise tool versions no config
-uses. Nothing is removed unless you add -y:  $DOTFILES_CMD prune -y" ;;
+uses. Nothing is removed unless you add -y:  $DOTFILES_COMMAND prune -y" ;;
     kde) text="Linux with KDE Plasma: copy the settings saved in kde/ back into ~/.config
 (shortcuts, window manager, keyboard and mouse, theme and fonts, panels).
 Files that differ are backed up first (undo with 'restore'). Log out and back
@@ -174,17 +174,17 @@ commit it with 'dots'." ;;
 Exits with 1 if something is missing." ;;
     unlink) text="Remove every symlink this repo created. Backups are not touched; use 'restore'
 to bring old files back." ;;
-    help) text="Show the overview, or detailed help for one command: $DOTFILES_CMD help <command>" ;;
+    help) text="Show the overview, or detailed help for one command: $DOTFILES_COMMAND help <command>" ;;
     *) usage_error "unknown command '$cmd'" "$(suggest "$cmd")" ;;
   esac
-  printf '%s%s %s%s\n\n%s\n' "$_c_bold" "$DOTFILES_CMD" "$cmd" "$_c_reset" "$text"
+  printf '%s%s %s%s\n\n%s\n' "$COLOUR_BOLD" "$DOTFILES_COMMAND" "$cmd" "$COLOUR_RESET" "$text"
 }
 
 # Wrong command or option: short message on stderr, exit 2 (usage error).
 usage_error() {
-  printf '%s✗ %s%s\n' "$_c_red" "$1" "$_c_reset" >&2
+  printf '%s✗ %s%s\n' "$COLOUR_RED" "$1" "$COLOUR_RESET" >&2
   [[ -n ${2:-} ]] && printf "  Did you mean '%s'?\n" "$2" >&2
-  printf '  Run %s --help to see all commands.\n' "$DOTFILES_CMD" >&2
+  printf '  Run %s --help to see all commands.\n' "$DOTFILES_COMMAND" >&2
   exit 2
 }
 STEPS=()
@@ -233,9 +233,9 @@ fi
 [[ -z $MODE ]] && { usage; exit 0; }
 export DRY_RUN ASSUME_YES WITH_EXTRA
 
-detect_os
-printf '%sdotfiles%s · %s · %s%s\n' "$_c_bold" "$_c_reset" "$(os_pretty)" "$(tilde "$DOTFILES")" \
-  "$([[ $DRY_RUN == 1 ]] && printf '  %s(dry run: nothing will change)%s' "$_c_yellow" "$_c_reset")"
+detect_operating_system
+printf '%sdotfiles%s · %s · %s%s\n' "$COLOUR_BOLD" "$COLOUR_RESET" "$(operating_system_name)" "$(path_with_tilde "$DOTFILES")" \
+  "$([[ $DRY_RUN == 1 ]] && printf '  %s(dry run: nothing will change)%s' "$COLOUR_YELLOW" "$COLOUR_RESET")"
 
 case $MODE in
   doctor)  doctor; exit $? ;;
@@ -245,11 +245,11 @@ case $MODE in
   check)   check_links; exit $? ;;
   unlink)  unlink_all; exit 0 ;;
   backup)  backup_config; exit 0 ;;
-  clean)   clean_legacy; info "backups: $(tilde "$BACKUP_DIR")"; exit 0 ;;
+  clean)   clean_legacy; print_info "backups: $(path_with_tilde "$BACKUP_DIR")"; exit 0 ;;
   backups)
     list=$(_list_backups | sort)
-    if [[ -z $list ]]; then info "no backups in ~/.dotfiles-backup"
-    else while read -r d; do info "$(basename "$d")"; done <<<"$list"; fi
+    if [[ -z $list ]]; then print_info "no backups in ~/.dotfiles-backup"
+    else while read -r d; do print_info "$(basename "$d")"; done <<<"$list"; fi
     exit 0 ;;
   restore) restore_backup "${RESTORE_FROM:-}"; exit 0 ;;
 esac
@@ -258,34 +258,34 @@ esac
 
 # Only the packages and docker steps need root; ask for the password once, up front.
 if [[ $DRY_RUN != 1 && $EUID -ne 0 ]] && is_linux && [[ " ${STEPS[*]} " == *" packages "* || " ${STEPS[*]} " == *" docker "* ]]; then
-  sudo -v || die "sudo is required for system packages"
+  sudo -v || exit_with_error "sudo is required for system packages"
 fi
 
 total=${#STEPS[@]} n=0 started=$SECONDS
 SUMMARY=()
 plan=""; for s in "${STEPS[@]}"; do plan+="${plan:+ → }$s"; done
-printf '%s%s%s\n' "$_c_dim" "$plan" "$_c_reset"
+printf '%s%s%s\n' "$COLOUR_DIM" "$plan" "$COLOUR_RESET"
 
 for s in "${STEPS[@]}"; do
-  n=$((n + 1)) t0=$SECONDS STEP_NOTE=""
+  n=$((n + 1)) t0=$SECONDS STEP_SUMMARY=""
   case $s in
-    packages)   stage $n "$total" "Packages";   install_packages ;;
-    link)       stage $n "$total" "Links";      link_all; link_vscode ;;
-    toolchains) stage $n "$total" "Toolchains"; install_toolchains ;;
-    docker)     stage $n "$total" "Docker";     install_docker ;;
-    fonts)      stage $n "$total" "Fonts";      install_fonts ;;
-    shell)      stage $n "$total" "Shell";      setup_shell; setup_tmux; setup_tldr; setup_nvim; install_vscode_extensions; setup_theme ;;
-    kde)        stage $n "$total" "KDE";        kde_apply ;;
+    packages)   print_stage_header $n "$total" "Packages";   install_packages ;;
+    link)       print_stage_header $n "$total" "Links";      link_all; link_vscode ;;
+    toolchains) print_stage_header $n "$total" "Toolchains"; install_toolchains ;;
+    docker)     print_stage_header $n "$total" "Docker";     install_docker ;;
+    fonts)      print_stage_header $n "$total" "Fonts";      install_fonts ;;
+    shell)      print_stage_header $n "$total" "Shell";      setup_shell; setup_tmux; setup_tldr; setup_nvim; install_vscode_extensions; setup_theme ;;
+    kde)        print_stage_header $n "$total" "KDE";        kde_apply ;;
   esac
-  took=$(human_time $((SECONDS - t0)))
-  printf '  %sdone in %s%s\n' "$_c_dim" "$took" "$_c_reset"
-  SUMMARY+=("$(printf '%-11s%s%7s%s  %s' "$s" "$_c_dim" "$took" "$_c_reset" "$STEP_NOTE")")
+  took=$(format_duration $((SECONDS - t0)))
+  printf '  %sdone in %s%s\n' "$COLOUR_DIM" "$took" "$COLOUR_RESET"
+  SUMMARY+=("$(printf '%-11s%s%7s%s  %s' "$s" "$COLOUR_DIM" "$took" "$COLOUR_RESET" "$STEP_SUMMARY")")
 done
 
 if (( total == ${#ALL_STEPS[@]} )); then done_label="All $total steps"; elif (( total == 1 )); then done_label="1 step"; else done_label="$total steps"; fi
-printf '\n%s✓ %s finished in %s%s\n' "$_c_green$_c_bold" "$done_label" "$(human_time $((SECONDS - started)))" "$_c_reset"
+printf '\n%s✓ %s finished in %s%s\n' "$COLOUR_GREEN$COLOUR_BOLD" "$done_label" "$(format_duration $((SECONDS - started)))" "$COLOUR_RESET"
 for line in "${SUMMARY[@]}"; do printf '  %s\n' "$line"; done
 if [[ -n ${BACKUP_DIR:-} && -f $BACKUP_DIR/.manifest ]]; then
-  info "replaced files are in $(tilde "$BACKUP_DIR")  (undo: $DOTFILES_CMD restore)"
+  print_info "replaced files are in $(path_with_tilde "$BACKUP_DIR")  (undo: $DOTFILES_COMMAND restore)"
 fi
-[[ $DRY_RUN == 1 ]] || printf '\n  next: %sexec zsh%s  (or open a new terminal)\n' "$_c_bold" "$_c_reset"
+[[ $DRY_RUN == 1 ]] || printf '\n  next: %sexec zsh%s  (or open a new terminal)\n' "$COLOUR_BOLD" "$COLOUR_RESET"

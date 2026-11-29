@@ -9,8 +9,8 @@ LATEX_PERL_LIB="$XDG_DATA_HOME/perl5"
 
 setup_latex() {
   _latex_summary="LaTeX"
-  if ! has latexmk; then
-    warn "LaTeX: latexmk not found (the packages step installs TeX Live)"
+  if ! command_exists latexmk; then
+    print_warning "LaTeX: latexmk not found (the packages step installs TeX Live)"
     _latex_summary="LaTeX not installed"
     return
   fi
@@ -18,11 +18,11 @@ setup_latex() {
   # latexindent (formatter used by texlab/Neovim) needs two pure-Perl modules.
   export PERL5LIB="$LATEX_PERL_LIB/lib/perl5${PERL5LIB:+:$PERL5LIB}"
   if ! perl -MYAML::Tiny -MFile::HomeDir -e 1 2>/dev/null; then
-    if is_macos && has cpanm; then
-      info "LaTeX: installing Perl modules for latexindent into $(tilde "$LATEX_PERL_LIB")…"
+    if is_macos && command_exists cpanm; then
+      print_info "LaTeX: installing Perl modules for latexindent into $(path_with_tilde "$LATEX_PERL_LIB")…"
       run cpanm --quiet --notest --local-lib "$LATEX_PERL_LIB" YAML::Tiny File::HomeDir
     else
-      warn "LaTeX: latexindent needs the Perl modules YAML::Tiny and File::HomeDir (packages step)"
+      print_warning "LaTeX: latexindent needs the Perl modules YAML::Tiny and File::HomeDir (packages step)"
     fi
   fi
 
@@ -39,7 +39,7 @@ setup_latex() {
   local version viewer
   version=$(tex --version 2>/dev/null | sed -n 's/.*(\(TeX Live [0-9]*\).*/\1/p' | head -n 1)
   if is_macos; then viewer=Skim; else viewer=zathura; fi
-  ok "LaTeX: ${version:-TeX Live} · latexmk · biber · latexindent · viewer $viewer"
+  print_success "LaTeX: ${version:-TeX Live} · latexmk · biber · latexindent · viewer $viewer"
   _latex_summary="${version:-TeX Live}"
 }
 
@@ -53,17 +53,17 @@ _fix_biber() {
   local tl=/Library/TeX/texbin/biber fixed="$HOME/.local/bin/biber"
   [[ -x $tl && $(uname -m) == arm64 ]] || return 0
   if "$tl" --version >/dev/null 2>&1; then
-    if [[ -f $fixed ]]; then run rm -f "$fixed"; info "LaTeX: TeX Live's biber works again, removed the extracted copy"; fi
+    if [[ -f $fixed ]]; then run rm -f "$fixed"; print_info "LaTeX: TeX Live's biber works again, removed the extracted copy"; fi
     return 0
   fi
   if [[ ! -x $fixed || $tl -nt $fixed ]]; then
     run mkdir -p "$(dirname "$fixed")"
     run lipo "$tl" -thin arm64 -output "$fixed" || true
     if [[ $DRY_RUN == 1 ]] || "$fixed" --version >/dev/null 2>&1; then
-      ok "LaTeX: biber extracted to $(tilde "$fixed") (TeX Live's launcher fails with this Xcode)"
+      print_success "LaTeX: biber extracted to $(path_with_tilde "$fixed") (TeX Live's launcher fails with this Xcode)"
     else
       run rm -f "$fixed"
-      warn "LaTeX: biber does not work and could not be repaired — bibliographies with biblatex will fail"
+      print_warning "LaTeX: biber does not work and could not be repaired — bibliographies with biblatex will fail"
     fi
   fi
 }

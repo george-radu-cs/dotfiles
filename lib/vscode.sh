@@ -13,13 +13,13 @@ vscode_user_dir() {
 }
 
 _vscode_cli() {
-  if has code; then command -v code
+  if command_exists code; then command -v code
   elif [[ -x "/Applications/Visual Studio Code.app/Contents/Resources/app/bin/code" ]]; then
     printf '%s' "/Applications/Visual Studio Code.app/Contents/Resources/app/bin/code"
   fi
 }
 
-_vscode_wanted() { read_list "$VSCODE_REPO/extensions.txt" | tr '[:upper:]' '[:lower:]'; }
+_vscode_wanted() { read_package_list "$VSCODE_REPO/extensions.txt" | tr '[:upper:]' '[:lower:]'; }
 
 link_vscode() {
   local dir f target linked=0
@@ -32,7 +32,7 @@ link_vscode() {
     run ln -s "$VSCODE_REPO/$f" "$target"
     linked=$((linked + 1))
   done
-  ok "VS Code: settings and keybindings linked$( (( linked == 0 )) && printf ' (already)')"
+  print_success "VS Code: settings and keybindings linked$( (( linked == 0 )) && printf ' (already)')"
 }
 
 unlink_vscode() {
@@ -49,7 +49,7 @@ install_vscode_extensions() {
   local cli
   cli=$(_vscode_cli)
   if [[ -z $cli ]]; then
-    info "VS Code not installed — skipped extensions"
+    print_info "VS Code not installed — skipped extensions"
     return 0
   fi
   local installed missing=() id
@@ -58,14 +58,14 @@ install_vscode_extensions() {
     [[ $installed == *" $id "* ]] || missing+=("$id")
   done < <(_vscode_wanted)
   if [[ ${#missing[@]} -eq 0 ]]; then
-    ok "VS Code: all $(_vscode_wanted | wc -l | tr -d ' ') extensions installed"
+    print_success "VS Code: all $(_vscode_wanted | wc -l | tr -d ' ') extensions installed"
     return 0
   fi
-  info "VS Code: installing ${#missing[@]} extensions…"
+  print_info "VS Code: installing ${#missing[@]} extensions…"
   for id in "${missing[@]}"; do
-    run "$cli" --install-extension "$id" --force >/dev/null 2>&1 || warn "could not install $id"
+    run "$cli" --install-extension "$id" --force >/dev/null 2>&1 || print_warning "could not install $id"
   done
-  ok "VS Code: extensions installed"
+  print_success "VS Code: extensions installed"
 }
 
 # Extensions installed but not in vscode/extensions.txt (for prune / doctor).

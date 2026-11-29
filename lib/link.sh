@@ -59,7 +59,7 @@ backup() {
   run mv "$target" "$BACKUP_DIR/$rel"
   _manifest moved "$rel"
   BACKED_UP=$(( ${BACKED_UP:-0} + 1 ))
-  warn "backed up ~/$rel → $(tilde "$BACKUP_DIR")/$rel"
+  print_warning "backed up ~/$rel → $(path_with_tilde "$BACKUP_DIR")/$rel"
 }
 
 # Is $1 a symlink that already resolves into this repo?
@@ -111,20 +111,20 @@ _clear_conflicts_in() {
 
 link_package() {
   local pkg=$1
-  [[ -d $DOTFILES/home/$pkg ]] || die "unknown package: $pkg"
+  [[ -d $DOTFILES/home/$pkg ]] || exit_with_error "unknown package: $pkg"
   _clear_conflicts "$pkg"
   run stow --dir "$DOTFILES/home" --target "$HOME" --ignore='\.DS_Store' --restow "$pkg"
 }
 
 unlink_package() {
   run stow --dir "$DOTFILES/home" --target "$HOME" --ignore='\.DS_Store' --delete "$1"
-  ok "unlinked $1"
+  print_success "unlinked $1"
 }
 
 link_all() {
-  if ! has stow; then
-    [[ $DRY_RUN == 1 ]] || die "GNU stow is not installed (run the packages step first)"
-    warn "stow not installed yet (dry run) — showing what would be linked"
+  if ! command_exists stow; then
+    [[ $DRY_RUN == 1 ]] || exit_with_error "GNU stow is not installed (run the packages step first)"
+    print_warning "stow not installed yet (dry run) — showing what would be linked"
   fi
   # Make sure shared parents exist so stow folds at the app level, not at
   # ~/.config or ~/.local as a whole.
@@ -147,29 +147,29 @@ link_all() {
 
   local pkg
   for pkg in "${LINK_PACKAGES[@]}"; do link_package "$pkg"; done
-  ok "linked ${#LINK_PACKAGES[@]} packages into $(tilde "$HOME")"
-  columns "${LINK_PACKAGES[@]}"
+  print_success "linked ${#LINK_PACKAGES[@]} packages into $(path_with_tilde "$HOME")"
+  print_in_columns "${LINK_PACKAGES[@]}"
   if (( ${BACKED_UP:-0} > 0 )); then
-    note "${#LINK_PACKAGES[@]} packages linked · ${BACKED_UP} old files backed up"
+    set_step_summary "${#LINK_PACKAGES[@]} packages linked · ${BACKED_UP} old files backed up"
   else
-    note "${#LINK_PACKAGES[@]} packages linked"
+    set_step_summary "${#LINK_PACKAGES[@]} packages linked"
   fi
 
   if [[ -n ${_pending_git_local:-} ]]; then
     local git_local="$XDG_CONFIG_HOME/git/config.local"
     if [[ -e $git_local ]]; then
       # Never overwrite an existing config.local (it holds identities and work rules).
-      warn "kept the existing ~/.config/git/config.local; your old ~/.gitconfig is in $(tilde "$_pending_git_local")"
+      print_warning "kept the existing ~/.config/git/config.local; your old ~/.gitconfig is in $(path_with_tilde "$_pending_git_local")"
     else
       run cp "$_pending_git_local" "$git_local"
       _manifest created "$git_local"
-      warn "old ~/.gitconfig copied to ~/.config/git/config.local (untracked) — trim what the repo config already sets"
+      print_warning "old ~/.gitconfig copied to ~/.config/git/config.local (untracked) — trim what the repo config already sets"
     fi
   fi
 }
 
 unlink_all() {
-  has stow || die "GNU stow is not installed"
+  command_exists stow || exit_with_error "GNU stow is not installed"
   local pkg
   for pkg in "${LINK_PACKAGES[@]}"; do unlink_package "$pkg"; done
   if declare -F unlink_vscode >/dev/null; then unlink_vscode; fi
@@ -187,7 +187,7 @@ clean_legacy() {
       backup "$path"; found=1
     done
   done
-  [[ $found == 1 ]] || ok "nothing to clean"
+  [[ $found == 1 ]] || print_success "nothing to clean"
 }
 
 _list_backups() {
@@ -231,11 +231,11 @@ backup_config() {
     src="$HOME/$rel"
     [[ -e $src ]] || continue                 # missing or dangling link
     run mkdir -p "$(dirname "$BACKUP_DIR/$rel")"
-    run cp -RL "$src" "$BACKUP_DIR/$rel" || { warn "could not copy ~/$rel"; continue; }
+    run cp -RL "$src" "$BACKUP_DIR/$rel" || { print_warning "could not copy ~/$rel"; continue; }
     _manifest copied "$rel"
     count=$((count + 1))
   done < <(_managed_paths | sort -u)
-  ok "backed up $count paths → $(tilde "$BACKUP_DIR")"
+  print_success "backed up $count paths → $(path_with_tilde "$BACKUP_DIR")"
 }
 
 # Undo `link` / `clean`, or go back to a `backup` snapshot: remove the links,
@@ -245,12 +245,12 @@ restore_backup() {
   local dir=${1:-}
   if [[ -z $dir ]]; then
     dir=$(_list_backups | sort | tail -n 1)
-    [[ -n $dir ]] || die "no backups with a manifest in ~/.dotfiles-backup"
+    [[ -n $dir ]] || exit_with_error "no backups with a manifest in ~/.dotfiles-backup"
   fi
   [[ $dir == /* ]] || dir="$HOME/.dotfiles-backup/$dir"
-  [[ -f $dir/.manifest ]] || die "no manifest in $(tilde "$dir") (already restored?)"
+  [[ -f $dir/.manifest ]] || exit_with_error "no manifest in $(path_with_tilde "$dir") (already restored?)"
 
-  info "restoring from $(tilde "$dir")"
+  print_info "restoring from $(path_with_tilde "$dir")"
   unlink_all
 
   local kind rel src dst
@@ -258,24 +258,24 @@ restore_backup() {
   while IFS=$'\t' read -r kind rel; do
     case $kind in
       created)
-        if [[ -e $rel ]]; then run rm -f "$rel"; ok "removed $(tilde "$rel")"; fi ;;
+        if [[ -e $rel ]]; then run rm -f "$rel"; print_success "removed $(path_with_tilde "$rel")"; fi ;;
       moved)
         src="$dir/$rel" dst="$HOME/$rel"
-        [[ -e $src || -L $src ]] || { warn "missing in backup: $rel"; continue; }
+        [[ -e $src || -L $src ]] || { print_warning "missing in backup: $rel"; continue; }
         if [[ -L $dst ]] && _links_into_repo "$dst"; then run rm "$dst"; fi
         if [[ -d $dst && ! -L $dst ]]; then rmdir "$dst" 2>/dev/null || true; fi
-        if [[ -e $dst || -L $dst ]]; then warn "skipped ~/$rel: something new is there"; continue; fi
+        if [[ -e $dst || -L $dst ]]; then print_warning "skipped ~/$rel: something new is there"; continue; fi
         run mkdir -p "$(dirname "$dst")"
         run mv "$src" "$dst"
-        ok "restored ~/$rel" ;;
+        print_success "restored ~/$rel" ;;
       copied)
         src="$dir/$rel" dst="$HOME/$rel"
-        [[ -e $src ]] || { warn "missing in backup: $rel"; continue; }
+        [[ -e $src ]] || { print_warning "missing in backup: $rel"; continue; }
         if [[ -L $dst ]] && _links_into_repo "$dst"; then run rm "$dst"; fi
         if [[ -e $dst || -L $dst ]]; then backup "$dst"; fi
         run mkdir -p "$(dirname "$dst")"
         run cp -RP "$src" "$dst"
-        ok "restored ~/$rel" ;;
+        print_success "restored ~/$rel" ;;
     esac
   done < <(awk '{ l[NR] = $0 } END { for (i = NR; i > 0; i--) print l[i] }' "$dir/.manifest")
 
@@ -283,8 +283,8 @@ restore_backup() {
   if [[ $DRY_RUN != 1 ]] && ! grep -q '^copied' "$dir/.manifest"; then
     mv "$dir/.manifest" "$dir/.manifest.restored"
   fi
-  ok "restore complete (backup folder kept: $(tilde "$dir"))"
-  [[ -f $BACKUP_DIR/.manifest ]] && info "what was replaced is in $(tilde "$BACKUP_DIR") ($DOTFILES_CMD restore undoes this)"
+  print_success "restore complete (backup folder kept: $(path_with_tilde "$dir"))"
+  [[ -f $BACKUP_DIR/.manifest ]] && print_info "what was replaced is in $(path_with_tilde "$BACKUP_DIR") ($DOTFILES_COMMAND restore undoes this)"
   return 0
 }
 
@@ -296,7 +296,7 @@ check_links() {
     while IFS= read -r -d '' file; do
       rel=${file#"$src"/}
       if [[ $(_resolve "$HOME/$rel") != "$(_resolve "$file")" ]]; then
-        warn "not linked: ~/$rel ($pkg)"; bad=1
+        print_warning "not linked: ~/$rel ($pkg)"; bad=1
       fi
     done < <(find "$src" -type f ! -name .DS_Store -print0)
   done
@@ -304,9 +304,9 @@ check_links() {
     local vdir vf
     vdir=$(vscode_user_dir)
     for vf in "${VSCODE_FILES[@]}"; do
-      _links_into_repo "$vdir/$vf" || { warn "not linked: $(tilde "$vdir/$vf") (vscode)"; bad=1; }
+      _links_into_repo "$vdir/$vf" || { print_warning "not linked: $(path_with_tilde "$vdir/$vf") (vscode)"; bad=1; }
     done
   fi
-  [[ $bad == 0 ]] && ok "all packages linked"
+  [[ $bad == 0 ]] && print_success "all packages linked"
   return $bad
 }

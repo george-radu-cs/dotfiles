@@ -17,15 +17,15 @@ install_toolchains() {
   _install_rust
   setup_latex
   # shellcheck disable=SC2154  # set by setup_latex (lib/latex.sh)
-  note "$_mise_summary · rust $_rust_version · $_latex_summary"
+  set_step_summary "$_mise_summary · rust $_rust_version · $_latex_summary"
 }
 
 # mise: install only when something is missing; otherwise one summary line.
 _install_mise_tools() {
   _mise_summary="mise tools"
-  if ! has mise && [[ ! -x $HOME/.local/bin/mise ]]; then
+  if ! command_exists mise && [[ ! -x $HOME/.local/bin/mise ]]; then
     # In a dry run the packages step only printed its install, so mise may not exist yet.
-    [[ $DRY_RUN == 1 ]] || die "mise missing (run the packages step first)"
+    [[ $DRY_RUN == 1 ]] || exit_with_error "mise missing (run the packages step first)"
     run mise install --yes
     return
   fi
@@ -36,7 +36,7 @@ _install_mise_tools() {
   missing=$("$bin" ls 2>/dev/null | awk '/\(missing\)/ { print $1 }' | sort -u | tr '\n' ' ')
 
   if [[ -n $missing ]]; then
-    info "mise: installing ${missing% }  (first run downloads several JDKs)…"
+    print_info "mise: installing ${missing% }  (first run downloads several JDKs)…"
     run "$bin" install --yes
   fi
   # "java ×5 · node 26.13.1 · bun 1.4.5 · …" from `mise ls`
@@ -46,7 +46,7 @@ _install_mise_tools() {
     END { for (i = 1; i <= k; i++) { t = order[i]
             out = out (i > 1 ? " · " : "") t " " (n[t] > 1 ? "×" n[t] : v[t]) }
           print out }')
-  ok "mise: ${summary:-no tools}"
+  print_success "mise: ${summary:-no tools}"
   _mise_summary="${summary:-mise}"
 }
 
@@ -54,16 +54,16 @@ _install_mise_tools() {
 _install_rust() {
   _rust_version="stable"
   local want=(rust-analyzer clippy rustfmt) have missing=() c
-  if has rustup && rustup toolchain list 2>/dev/null | grep -q '^stable'; then
+  if command_exists rustup && rustup toolchain list 2>/dev/null | grep -q '^stable'; then
     have=$(rustup component list --installed --toolchain stable 2>/dev/null)
     for c in "${want[@]}"; do grep -q "^$c" <<<"$have" || missing+=("$c"); done
     if [[ ${#missing[@]} -gt 0 ]]; then
-      info "rust: adding ${missing[*]}…"
+      print_info "rust: adding ${missing[*]}…"
       run rustup component add --toolchain stable "${missing[@]}"
     fi
   else
-    if ! has rustup; then
-      info "rust: installing rustup (official installer from rust-lang.org)…"
+    if ! command_exists rustup; then
+      print_info "rust: installing rustup (official installer from rust-lang.org)…"
       if [[ $DRY_RUN == 1 ]]; then
         run sh -c 'curl https://sh.rustup.rs | sh -s -- -y --no-modify-path'
       else
@@ -73,6 +73,6 @@ _install_rust() {
     run rustup toolchain install stable --profile default
     run rustup component add --toolchain stable "${want[@]}"
   fi
-  if has rustc; then _rust_version=$(rustc +stable --version 2>/dev/null | awk '{ print $2 }'); fi
-  ok "rust ${_rust_version} (stable) · ${want[*]}   $(hint "update with: rustup update")"
+  if command_exists rustc; then _rust_version=$(rustc +stable --version 2>/dev/null | awk '{ print $2 }'); fi
+  print_success "rust ${_rust_version} (stable) · ${want[*]}   $(dimmed "update with: rustup update")"
 }

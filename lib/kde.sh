@@ -31,8 +31,8 @@ in_kde() { [[ ${XDG_CURRENT_DESKTOP:-} == *KDE* || -n ${KDE_FULL_SESSION:-} ]]; 
 # --- Plasma settings -----------------------------------------------------------
 
 kde_save() {
-  is_linux || die "kde-save runs on a Linux machine with KDE Plasma"
-  in_kde || warn "this session does not look like KDE Plasma; saving whatever files exist"
+  is_linux || exit_with_error "kde-save runs on a Linux machine with KDE Plasma"
+  in_kde || print_warning "this session does not look like KDE Plasma; saving whatever files exist"
   run mkdir -p "$KDE_DIR"
   local f saved=0
   for f in "${KDE_FILES[@]}"; do
@@ -41,14 +41,14 @@ kde_save() {
       saved=$((saved + 1))
     fi
   done
-  ok "saved $saved Plasma settings files to $(tilde "$KDE_DIR") — review and commit them (dots)"
+  print_success "saved $saved Plasma settings files to $(path_with_tilde "$KDE_DIR") — review and commit them (dots)"
 }
 
 kde_apply() {
-  if is_macos; then ok "KDE: nothing to do on macOS"; note "skipped (macOS)"; return 0; fi
+  if is_macos; then print_success "KDE: nothing to do on macOS"; set_step_summary "skipped (macOS)"; return 0; fi
   if [[ ! -d $KDE_DIR ]] || [[ -z $(ls -A "$KDE_DIR" 2>/dev/null) ]]; then
-    info "KDE: no saved settings yet — run $DOTFILES_CMD kde-save on a configured machine"
-    note "no saved settings"
+    print_info "KDE: no saved settings yet — run $DOTFILES_COMMAND kde-save on a configured machine"
+    set_step_summary "no saved settings"
     return 0
   fi
   local f applied=0
@@ -60,10 +60,10 @@ kde_apply() {
     applied=$((applied + 1))
   done
   if (( applied > 0 )); then
-    ok "KDE: applied $applied settings files — log out and back in to load them"
-    note "$applied settings files applied"
+    print_success "KDE: applied $applied settings files — log out and back in to load them"
+    set_step_summary "$applied settings files applied"
   else
-    ok "KDE: settings already match the repo"
-    note "settings up to date"
+    print_success "KDE: settings already match the repo"
+    set_step_summary "settings up to date"
   fi
 }

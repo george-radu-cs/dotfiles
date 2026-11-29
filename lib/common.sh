@@ -3,7 +3,7 @@
 
 DOTFILES="${DOTFILES:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
 # How the user ran us, for help text and hints: dotctl (the wrapper) or ./bootstrap.sh.
-DOTFILES_CMD="${DOTFILES_CMD:-./bootstrap.sh}"
+DOTFILES_COMMAND="${DOTFILES_COMMAND:-./bootstrap.sh}"
 DRY_RUN="${DRY_RUN:-0}"
 ASSUME_YES="${ASSUME_YES:-0}"
 
@@ -14,43 +14,81 @@ export XDG_CACHE_HOME="${XDG_CACHE_HOME:-$HOME/.cache}"
 
 # Colours only in a real terminal; NO_COLOR (https://no-color.org) turns them off.
 if [[ -t 1 && -z ${NO_COLOR:-} && ${TERM:-} != dumb ]]; then
-  _c_reset=$'\e[0m' _c_bold=$'\e[1m' _c_dim=$'\e[2m' _c_blue=$'\e[34m' _c_green=$'\e[32m' _c_yellow=$'\e[33m' _c_red=$'\e[31m'
+  COLOUR_RESET=$'\e[0m'
+  COLOUR_BOLD=$'\e[1m'
+  COLOUR_DIM=$'\e[2m'
+  COLOUR_BLUE=$'\e[34m'
+  COLOUR_GREEN=$'\e[32m'
+  COLOUR_YELLOW=$'\e[33m'
+  COLOUR_RED=$'\e[31m'
 else
-  _c_reset='' _c_bold='' _c_dim='' _c_blue='' _c_green='' _c_yellow='' _c_red=''
+  COLOUR_RESET=''
+  COLOUR_BOLD=''
+  COLOUR_DIM=''
+  COLOUR_BLUE=''
+  COLOUR_GREEN=''
+  COLOUR_YELLOW=''
+  COLOUR_RED=''
 fi
 
-step() { printf '\n%s==>%s %s%s%s\n' "$_c_blue" "$_c_reset" "$_c_bold" "$*" "$_c_reset"; }
+# --- output --------------------------------------------------------------------
+
+# "==> Homebrew" heading inside a step.
+print_section() {
+  printf '\n%s==>%s %s%s%s\n' "$COLOUR_BLUE" "$COLOUR_RESET" "$COLOUR_BOLD" "$*" "$COLOUR_RESET"
+}
 
 # Section header for a step:  "[2/6] Links ─────────────────────────"
-stage() {
-  local cur=$1 total=$2 label=$3 head rule="" width i
-  head="[$cur/$total] $label "
-  width=$(tput cols 2>/dev/null || echo 72)
-  (( width > 72 )) && width=72
-  for ((i = ${#head}; i < width; i++)); do rule+="─"; done
-  printf '\n%s%s%s%s%s\n' "$_c_bold" "$head" "$_c_dim" "$rule" "$_c_reset"
+print_stage_header() {
+  local current_step=$1 total_steps=$2 label=$3
+  local header_text="[$current_step/$total_steps] $label "
+
+  local line_width
+  line_width=$(tput cols 2>/dev/null || echo 72)
+  if (( line_width > 72 )); then
+    line_width=72
+  fi
+
+  local rule="" position
+  for ((position = ${#header_text}; position < line_width; position++)); do
+    rule+="─"
+  done
+
+  printf '\n%s%s%s%s%s\n' "$COLOUR_BOLD" "$header_text" "$COLOUR_DIM" "$rule" "$COLOUR_RESET"
+}
+
+# Dimmed text for inline tips, e.g. print_success "done   $(dimmed "undo with …")"
+dimmed() {
+  printf '%s%s%s' "$COLOUR_DIM" "$*" "$COLOUR_RESET"
 }
 
 # One-line result of the current step, shown again in the final summary.
-# Dimmed text for inline tips, e.g. ok "done   $(hint "undo with …")"
-hint() { printf '%s%s%s' "$_c_dim" "$*" "$_c_reset"; }
-
 # shellcheck disable=SC2034  # read by bootstrap.sh
-note() { STEP_NOTE=$*; }
+set_step_summary() {
+  STEP_SUMMARY=$*
+}
 
 # Print names in columns that fit the terminal (dimmed, indented).
-columns() {
-  local width line="    " name
-  width=$(tput cols 2>/dev/null || echo 100)
+print_in_columns() {
+  local terminal_width
+  terminal_width=$(tput cols 2>/dev/null || echo 100)
+
+  local line="    " name
   for name in "$@"; do
-    if (( ${#line} + ${#name} + 2 > width )); then printf '%s%s%s\n' "$_c_dim" "$line" "$_c_reset"; line="    "; fi
+    if (( ${#line} + ${#name} + 2 > terminal_width )); then
+      printf '%s%s%s\n' "$COLOUR_DIM" "$line" "$COLOUR_RESET"
+      line="    "
+    fi
     line+="$name  "
   done
-  [[ $line == "    " ]] || printf '%s%s%s\n' "$_c_dim" "$line" "$_c_reset"
+
+  if [[ $line != "    " ]]; then
+    printf '%s%s%s\n' "$COLOUR_DIM" "$line" "$COLOUR_RESET"
+  fi
 }
 
 # "macOS 26.6 (arm64)" / "Fedora Linux 43 (KDE Plasma Desktop Edition)"
-os_pretty() {
+operating_system_name() {
   if [[ $DOTFILES_OS == macos ]]; then
     printf 'macOS %s (%s)' "$(sw_vers -productVersion 2>/dev/null)" "$(uname -m)"
   else
@@ -60,24 +98,48 @@ os_pretty() {
 }
 
 # "1m 05s" / "42s"
-human_time() {
-  local s=$1
-  if (( s >= 60 )); then printf '%dm %02ds' $((s / 60)) $((s % 60)); else printf '%ds' "$s"; fi
+format_duration() {
+  local seconds=$1
+  if (( seconds >= 60 )); then
+    printf '%dm %02ds' $((seconds / 60)) $((seconds % 60))
+  else
+    printf '%ds' "$seconds"
+  fi
 }
-info() { printf '  %s\n' "$*"; }
-ok()   { printf '  %s✓%s %s\n' "$_c_green" "$_c_reset" "$*"; }
-warn() { printf '  %s!%s %s\n' "$_c_yellow" "$_c_reset" "$*" >&2; }
-die()  { printf '%s✗ %s%s\n' "$_c_red" "$*" "$_c_reset" >&2; exit 1; }
 
-has() { command -v "$1" >/dev/null 2>&1; }
+print_info() {
+  printf '  %s\n' "$*"
+}
+
+print_success() {
+  printf '  %s✓%s %s\n' "$COLOUR_GREEN" "$COLOUR_RESET" "$*"
+}
+
+print_warning() {
+  printf '  %s!%s %s\n' "$COLOUR_YELLOW" "$COLOUR_RESET" "$*" >&2
+}
+
+exit_with_error() {
+  printf '%s✗ %s%s\n' "$COLOUR_RED" "$*" "$COLOUR_RESET" >&2
+  exit 1
+}
 
 # /Users/me/x → ~/x for display.
-tilde() { local t='~'; printf '%s' "${1/#$HOME/$t}"; }
+path_with_tilde() {
+  local tilde='~'
+  printf '%s' "${1/#$HOME/$tilde}"
+}
+
+# --- running commands ----------------------------------------------------------
+
+command_exists() {
+  command -v "$1" >/dev/null 2>&1
+}
 
 # Run a command, or only print it in dry-run mode.
 run() {
   if [[ $DRY_RUN == 1 ]]; then
-    printf '  %s[dry-run]%s %s\n' "$_c_yellow" "$_c_reset" "$*"
+    printf '  %s[dry-run]%s %s\n' "$COLOUR_YELLOW" "$COLOUR_RESET" "$*"
   else
     "$@"
   fi
@@ -85,34 +147,55 @@ run() {
 
 # Write stdin to a root-owned file (tee through sudo); `-a` appends. In a dry run
 # the input is read and discarded, so the pipe feeding it doesn't break.
-root_write() {
-  local file=$1 append=${2:-}
+write_root_file() {
+  local file=$1 append_flag=${2:-}
+
   if [[ $DRY_RUN == 1 ]]; then
     cat >/dev/null
-    printf '  %s[dry-run]%s write %s\n' "$_c_yellow" "$_c_reset" "$file"
+    printf '  %s[dry-run]%s write %s\n' "$COLOUR_YELLOW" "$COLOUR_RESET" "$file"
     return 0
   fi
-  local sudo=()
-  [[ $EUID -eq 0 ]] || sudo=(sudo)
-  if [[ $append == -a ]]; then "${sudo[@]+"${sudo[@]}"}" tee -a "$file" >/dev/null
-  else "${sudo[@]+"${sudo[@]}"}" tee "$file" >/dev/null; fi
+
+  local sudo_prefix=()
+  if [[ $EUID -ne 0 ]]; then
+    sudo_prefix=(sudo)
+  fi
+
+  if [[ $append_flag == -a ]]; then
+    "${sudo_prefix[@]+"${sudo_prefix[@]}"}" tee -a "$file" >/dev/null
+  else
+    "${sudo_prefix[@]+"${sudo_prefix[@]}"}" tee "$file" >/dev/null
+  fi
 }
 
 # sudo only when we are not already root (containers run as root).
-as_root() {
-  if [[ $EUID -eq 0 ]]; then run "$@"; else run sudo "$@"; fi
+run_as_root() {
+  if [[ $EUID -eq 0 ]]; then
+    run "$@"
+  else
+    run sudo "$@"
+  fi
 }
 
+# Ask a yes/no question; -y (ASSUME_YES) answers yes.
 confirm() {
-  [[ $ASSUME_YES == 1 ]] && return 0
-  local reply
-  read -r -p "  $* [y/N] " reply
-  [[ $reply =~ ^[Yy]$ ]]
+  if [[ $ASSUME_YES == 1 ]]; then
+    return 0
+  fi
+
+  local answer
+  read -r -p "  $* [y/N] " answer
+  [[ $answer =~ ^[Yy]$ ]]
 }
+
+# --- platform ------------------------------------------------------------------
 
 # Detect the platform once. DOTFILES_OS is one of: macos arch fedora debian
-detect_os() {
-  [[ -n ${DOTFILES_OS:-} ]] && return 0
+detect_operating_system() {
+  if [[ -n ${DOTFILES_OS:-} ]]; then
+    return 0
+  fi
+
   if [[ $(uname -s) == Darwin ]]; then
     DOTFILES_OS=macos
   elif [[ -r /etc/os-release ]]; then
@@ -123,25 +206,36 @@ detect_os() {
       *" arch "*)                  DOTFILES_OS=arch ;;
       *" fedora "*|*" rhel "*)     DOTFILES_OS=fedora ;;
       *" debian "*|*" ubuntu "*)   DOTFILES_OS=debian ;;
-      *) die "Unsupported distribution: ID=$ID ID_LIKE=$ID_LIKE" ;;
+      *) exit_with_error "Unsupported distribution: ID=$ID ID_LIKE=$ID_LIKE" ;;
     esac
   else
-    die "Cannot detect operating system"
+    exit_with_error "Cannot detect operating system"
   fi
+
   export DOTFILES_OS
 }
 
-is_macos() { [[ $DOTFILES_OS == macos ]]; }
-is_linux() { [[ $DOTFILES_OS != macos ]]; }
+is_macos() {
+  [[ $DOTFILES_OS == macos ]]
+}
+
+is_linux() {
+  [[ $DOTFILES_OS != macos ]]
+}
+
+# --- files and downloads -------------------------------------------------------
 
 # Read a package list: strips comments and blank lines.
-read_list() {
+read_package_list() {
   sed -e 's/#.*//' -e 's/[[:space:]]*$//' -e '/^$/d' "$1"
 }
 
 # Download a URL to a file (curl preferred, wget fallback).
-fetch() {
-  local url=$1 out=$2
-  if has curl; then run curl -fsSL --retry 3 -o "$out" "$url"
-  else run wget -q -O "$out" "$url"; fi
+download_file() {
+  local url=$1 output_file=$2
+  if command_exists curl; then
+    run curl -fsSL --retry 3 -o "$output_file" "$url"
+  else
+    run wget -q -O "$output_file" "$url"
+  fi
 }

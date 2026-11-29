@@ -15,13 +15,13 @@ install_packages() {
 
 _packages_macos() {
   if ! xcode-select -p >/dev/null 2>&1; then
-    info "installing Xcode Command Line Tools (a dialog will open)…"
+    print_info "installing Xcode Command Line Tools (a dialog will open)…"
     run xcode-select --install || true
     [[ $DRY_RUN == 1 ]] || until xcode-select -p >/dev/null 2>&1; do sleep 5; done
   fi
 
-  if ! has brew; then
-    info "installing Homebrew…"
+  if ! command_exists brew; then
+    print_info "installing Homebrew…"
     run /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
   fi
   # Apple Silicon Homebrew wins; /usr/local is only used on Intel Macs (an
@@ -53,12 +53,12 @@ _brew_bundle() {
   while IFS= read -r name; do [[ -n $name ]] && before+=("$name"); done < <(_brew_missing "$file")
 
   if [[ ${#before[@]} -eq 0 ]]; then
-    ok "$(basename "$file"): all $total entries already installed"
-    note "Homebrew: all $total already installed"
+    print_success "$(basename "$file"): all $total entries already installed"
+    set_step_summary "Homebrew: all $total already installed"
     return
   fi
-  info "$(basename "$file"): $total entries — $((total - ${#before[@]})) already installed, ${#before[@]} to install:"
-  columns "${before[@]}"
+  print_info "$(basename "$file"): $total entries — $((total - ${#before[@]})) already installed, ${#before[@]} to install:"
+  print_in_columns "${before[@]}"
 
   # --no-upgrade: install what's missing, leave installed packages alone
   # (upgrade deliberately with `brew upgrade`).
@@ -68,65 +68,65 @@ _brew_bundle() {
   while IFS= read -r name; do [[ -n $name ]] && after+=("$name"); done < <(_brew_missing "$file")
   local done_count=$(( ${#before[@]} - ${#after[@]} ))
   (( done_count < 0 )) && done_count=0
-  ok "installed $done_count/${#before[@]} in $(human_time $((SECONDS - t0)))"
-  note "Homebrew: $total entries, $done_count newly installed"
+  print_success "installed $done_count/${#before[@]} in $(format_duration $((SECONDS - t0)))"
+  set_step_summary "Homebrew: $total entries, $done_count newly installed"
   if [[ ${#after[@]} -gt 0 ]]; then
-    warn "still missing (see the errors above):"
-    columns "${after[@]}" >&2
-    die "$(basename "$file") incomplete — fix the errors above and rerun $DOTFILES_CMD packages"
+    print_warning "still missing (see the errors above):"
+    print_in_columns "${after[@]}" >&2
+    exit_with_error "$(basename "$file") incomplete — fix the errors above and rerun $DOTFILES_COMMAND packages"
   fi
-  (( rc == 0 )) || warn "brew bundle exited with $rc but everything is installed"
+  (( rc == 0 )) || print_warning "brew bundle exited with $rc but everything is installed"
 }
 
 # --- Arch ----------------------------------------------------------------------
 
 _packages_arch() {
   # shellcheck disable=SC2046
-  as_root pacman -Syu --needed --noconfirm $(read_list "$DOTFILES/packages/arch.txt")
-  ok "pacman packages installed"
-  note "pacman: $(read_list "$DOTFILES/packages/arch.txt" | wc -l | tr -d ' ') packages"
+  run_as_root pacman -Syu --needed --noconfirm $(read_package_list "$DOTFILES/packages/arch.txt")
+  print_success "pacman packages installed"
+  set_step_summary "pacman: $(read_package_list "$DOTFILES/packages/arch.txt" | wc -l | tr -d ' ') packages"
 }
 
 # --- Fedora --------------------------------------------------------------------
 
 _packages_fedora() {
-  as_root dnf -y install dnf-plugins-core
+  run_as_root dnf -y install dnf-plugins-core
   if ! dnf copr list 2>/dev/null | grep -q 'wezfurlong/wezterm-nightly'; then
-    as_root dnf -y copr enable wezfurlong/wezterm-nightly
+    run_as_root dnf -y copr enable wezfurlong/wezterm-nightly
   fi
   # shellcheck disable=SC2046
-  as_root dnf -y install $(read_list "$DOTFILES/packages/fedora.txt") wezterm
-  ok "dnf packages installed"
-  note "dnf: $(read_list "$DOTFILES/packages/fedora.txt" | wc -l | tr -d ' ') packages + WezTerm"
+  run_as_root dnf -y install $(read_package_list "$DOTFILES/packages/fedora.txt") wezterm
+  print_success "dnf packages installed"
+  set_step_summary "dnf: $(read_package_list "$DOTFILES/packages/fedora.txt" | wc -l | tr -d ' ') packages + WezTerm"
 }
 
 # --- Debian / Ubuntu ---------------------------------------------------------
 
 _packages_debian() {
   export DEBIAN_FRONTEND=noninteractive
-  as_root apt-get update -qq
+  run_as_root apt-get update -qq
   # shellcheck disable=SC2046
-  as_root apt-get install -y -qq $(read_list "$DOTFILES/packages/debian.txt")
+  run_as_root apt-get install -y -qq $(read_package_list "$DOTFILES/packages/debian.txt")
 
   # en_US.UTF-8 must exist or zsh/tmux complain about the locale.
   if ! locale -a 2>/dev/null | grep -qi '^en_US\.utf-\?8$'; then
-    as_root sed -i 's/^# *en_US.UTF-8 UTF-8/en_US.UTF-8 UTF-8/' /etc/locale.gen
-    as_root locale-gen
+    run_as_root sed -i 's/^# *en_US.UTF-8 UTF-8/en_US.UTF-8 UTF-8/' /etc/locale.gen
+    run_as_root locale-gen
   fi
 
   # WezTerm's own apt repository (https://wezterm.org/install/linux.html)
   if [[ ! -f /etc/apt/sources.list.d/wezterm.list ]]; then
-    as_root install -d -m 0755 /etc/apt/keyrings
-    fetch https://apt.fury.io/wez/gpg.key /tmp/wezterm.gpg.key
-    as_root gpg --yes --dearmor -o /etc/apt/keyrings/wezterm-fury.gpg /tmp/wezterm.gpg.key
-    as_root chmod 644 /etc/apt/keyrings/wezterm-fury.gpg
+    run_as_root install -d -m 0755 /etc/apt/keyrings
+    download_file https://apt.fury.io/wez/gpg.key /tmp/wezterm.gpg.key
+    run_as_root gpg --yes --dearmor -o /etc/apt/keyrings/wezterm-fury.gpg /tmp/wezterm.gpg.key
+    run_as_root chmod 644 /etc/apt/keyrings/wezterm-fury.gpg
     echo 'deb [signed-by=/etc/apt/keyrings/wezterm-fury.gpg] https://apt.fury.io/wez/ * *' \
-      | root_write /etc/apt/sources.list.d/wezterm.list
-    as_root apt-get update -qq
+      | write_root_file /etc/apt/sources.list.d/wezterm.list
+    run_as_root apt-get update -qq
   fi
-  as_root apt-get install -y -qq wezterm
-  ok "apt packages installed"
-  note "apt: $(read_list "$DOTFILES/packages/debian.txt" | wc -l | tr -d ' ') packages + WezTerm"
+  run_as_root apt-get install -y -qq wezterm
+  print_success "apt packages installed"
+  set_step_summary "apt: $(read_package_list "$DOTFILES/packages/debian.txt" | wc -l | tr -d ' ') packages + WezTerm"
 }
 
 # --- mise on Linux -------------------------------------------------------------
@@ -134,17 +134,17 @@ _packages_debian() {
 # Arch packages mise; elsewhere use the official installer (~/.local/bin/mise,
 # updated with `mise self-update`).
 _install_mise_linux() {
-  if has mise || [[ -x $HOME/.local/bin/mise ]]; then
-    ok "mise present"
+  if command_exists mise || [[ -x $HOME/.local/bin/mise ]]; then
+    print_success "mise present"
     return
   fi
-  info "installing mise…"
+  print_info "installing mise…"
   if [[ $DRY_RUN == 1 ]]; then
     run sh -c 'curl -fsSL https://mise.run | sh'
   else
     curl -fsSL https://mise.run | MISE_QUIET=1 sh
   fi
-  ok "mise installed"
+  print_success "mise installed"
 }
 
 # wrk (HTTP benchmarking): Debian packages it (packages/debian.txt); Arch only
@@ -152,16 +152,16 @@ _install_mise_linux() {
 # so build the pinned release there into ~/.local/bin.
 WRK_VERSION="${WRK_VERSION:-4.2.0}"
 _install_wrk_linux() {
-  has wrk && { ok "wrk present"; return 0; }
+  command_exists wrk && { print_success "wrk present"; return 0; }
   [[ $DOTFILES_OS == debian ]] && return 0
-  info "building wrk $WRK_VERSION from source…"
+  print_info "building wrk $WRK_VERSION from source…"
   local src="$XDG_CACHE_HOME/dotfiles/wrk-$WRK_VERSION"
   run rm -rf "$src"
   run git clone --quiet --depth 1 --branch "$WRK_VERSION" https://github.com/wg/wrk.git "$src"
   if run make -C "$src" -j"$(nproc 2>/dev/null || echo 2)" >/dev/null 2>&1; then
     run install -m 0755 "$src/wrk" "$HOME/.local/bin/wrk"
-    ok "wrk $WRK_VERSION built into ~/.local/bin"
+    print_success "wrk $WRK_VERSION built into ~/.local/bin"
   else
-    warn "wrk build failed — see: make -C $(tilde "$src")"
+    print_warning "wrk build failed — see: make -C $(path_with_tilde "$src")"
   fi
 }
