@@ -188,6 +188,116 @@ confirm() {
   [[ $answer =~ ^[Yy]$ ]]
 }
 
+# --- checklist -----------------------------------------------------------------
+
+# A checklist on the terminal: ↑/↓ or j/k move, space ticks, a ticks all or
+# none, enter confirms, q or esc cancels (nothing ticked).
+#   in:  CHECKLIST_LABELS, CHECKLIST_DESCRIPTIONS, CHECKLIST_SELECTED (1 = ticked)
+#   out: CHECKLIST_SELECTED
+# choose_with_checklist "<title>" "<what enter does, e.g. enter update>"
+choose_with_checklist() {
+  local title=$1 enter_hint=$2
+  local item_count=${#CHECKLIST_LABELS[@]} cursor_row=0 item_index
+
+  # Labels line up in one column, at least 13 characters wide.
+  CHECKLIST_LABEL_WIDTH=13
+  for ((item_index = 0; item_index < item_count; item_index++)); do
+    if (( ${#CHECKLIST_LABELS[item_index]} > CHECKLIST_LABEL_WIDTH )); then
+      CHECKLIST_LABEL_WIDTH=${#CHECKLIST_LABELS[item_index]}
+    fi
+  done
+
+  printf '\n%s%s%s  %s\n' "$COLOUR_BOLD" "$title" "$COLOUR_RESET" \
+    "$(dimmed "↑↓ move · space select · a all/none · $enter_hint · q cancel")"
+  local saved_terminal_settings
+  saved_terminal_settings=$(stty -g)
+  stty -echo                             # keys pressed between redraws stay off screen
+  printf '\e[?25l'                       # hide the cursor while the menu is up
+  trap 'stty "$saved_terminal_settings"; printf "\e[?25h"; exit 130' INT
+  _draw_checklist "$cursor_row"
+
+  local pressed_key escape_sequence all_selected
+  while :; do
+    if ! IFS= read -rsn1 pressed_key; then
+      pressed_key=q                      # input closed: cancel
+    fi
+    if [[ $pressed_key == $'\e' ]]; then  # arrow keys arrive as ESC [ A/B
+      if ! IFS= read -rsn2 -t 1 escape_sequence; then
+        escape_sequence=""
+      fi
+      case $escape_sequence in
+        '[A') pressed_key=k ;;
+        '[B') pressed_key=j ;;
+        *)    pressed_key=q ;;
+      esac
+    fi
+
+    case $pressed_key in
+      k)
+        cursor_row=$(( (cursor_row + item_count - 1) % item_count ))
+        ;;
+      j)
+        cursor_row=$(( (cursor_row + 1) % item_count ))
+        ;;
+      ' ')
+        CHECKLIST_SELECTED[cursor_row]=$(( 1 - CHECKLIST_SELECTED[cursor_row] ))
+        ;;
+      a)
+        # Everything ticked → untick all; otherwise tick all.
+        all_selected=1
+        for ((item_index = 0; item_index < item_count; item_index++)); do
+          if [[ ${CHECKLIST_SELECTED[item_index]} != 1 ]]; then
+            all_selected=0
+          fi
+        done
+        for ((item_index = 0; item_index < item_count; item_index++)); do
+          CHECKLIST_SELECTED[item_index]=$(( 1 - all_selected ))
+        done
+        ;;
+      '')
+        break
+        ;;
+      q)
+        for ((item_index = 0; item_index < item_count; item_index++)); do
+          CHECKLIST_SELECTED[item_index]=0
+        done
+        break
+        ;;
+      *)
+        continue
+        ;;
+    esac
+
+    printf '\e[%dA' "$item_count"        # back to the first row and redraw
+    _draw_checklist "$cursor_row"
+  done
+
+  stty "$saved_terminal_settings"
+  printf '\e[?25h'
+  trap - INT
+}
+
+_draw_checklist() {
+  local cursor_row=$1 item_index checkbox pointer label
+  for ((item_index = 0; item_index < ${#CHECKLIST_LABELS[@]}; item_index++)); do
+    if [[ ${CHECKLIST_SELECTED[item_index]} == 1 ]]; then
+      checkbox="${COLOUR_GREEN}[x]${COLOUR_RESET}"
+    else
+      checkbox="[ ]"
+    fi
+
+    printf -v label "%-${CHECKLIST_LABEL_WIDTH}s" "${CHECKLIST_LABELS[item_index]}"
+    if (( item_index == cursor_row )); then
+      pointer="${COLOUR_BLUE}❯${COLOUR_RESET}"
+      label="${COLOUR_BOLD}${label}${COLOUR_RESET}"
+    else
+      pointer=" "
+    fi
+
+    printf '\e[2K  %s %s %s %s\n' "$pointer" "$checkbox" "$label" "$(dimmed "${CHECKLIST_DESCRIPTIONS[item_index]}")"
+  done
+}
+
 # --- platform ------------------------------------------------------------------
 
 # Detect the platform once. DOTFILES_OS is one of: macos arch fedora debian

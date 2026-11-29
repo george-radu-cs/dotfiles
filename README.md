@@ -98,11 +98,14 @@ dotctl update     # pick what to upgrade (enter alone: everything): packages, mi
 dotctl update nvim zsh   # only those steps; -y updates everything without asking
 dotctl prune      # list packages you installed that the repo doesn't manage, and unused mise versions
 dotctl prune -y   # …and remove them
+dotctl tidy       # what takes disk space (build output, caches, Docker), then pick what to remove
 ```
 
 `update` also refreshes Neovim's treesitter parsers and Mason tools. Commit the
 resulting `lazy-lock.json` to keep every machine on the same plugin versions.
 `prune` never touches App Store apps, taps, or libraries other packages need.
+`tidy` shows a report first, marks every item safe, rebuild or careful, and asks
+before removing anything (`--report` stops after the report, `-n` previews).
 
 ## KDE Plasma
 

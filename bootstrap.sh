@@ -7,7 +7,7 @@ set -euo pipefail
 DOTFILES="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 export DOTFILES
 
-for library_name in common link packages toolchains latex docker fonts shell kde vscode maintenance; do
+for library_name in common link packages toolchains latex docker fonts shell kde vscode maintenance tidy; do
   # shellcheck source=/dev/null
   source "$DOTFILES/lib/$library_name.sh"
 done
@@ -33,6 +33,7 @@ ${COLOUR_BOLD}Maintenance:${COLOUR_RESET}
   doctor         health report: links, packages, toolchains, Neovim, LaTeX, Docker
   update [STEP…] upgrade packages, mise, Rust, zsh/tmux/Neovim plugins (asks which)
   prune          list what is installed but no longer managed (-y removes it)
+  tidy           free disk space: build output, caches, Docker (report, then choose)
   kde-save       Linux: save this machine's KDE Plasma settings into kde/
 
 ${COLOUR_BOLD}Backups:${COLOUR_RESET}
@@ -46,6 +47,7 @@ ${COLOUR_BOLD}Backups:${COLOUR_RESET}
 ${COLOUR_BOLD}Options:${COLOUR_RESET}
   -n, --dry-run  print what would happen, change nothing
       --extra    with packages/install on macOS: also install Brewfile.extra
+      --report   with tidy: only show what takes space
   -y, --yes      with prune: remove the listed items; with update: no menu, update all
   -h, --help     show this help; with a command, help for that command
 
@@ -57,13 +59,14 @@ ${COLOUR_BOLD}Examples:${COLOUR_RESET}
   $DOTFILES_COMMAND doctor          check that everything is healthy
   $DOTFILES_COMMAND update          choose what to upgrade (enter: everything)
   $DOTFILES_COMMAND update nvim zsh only those steps
+  $DOTFILES_COMMAND tidy            see what takes disk space, pick what to remove
   $DOTFILES_COMMAND restore         undo the last change
   $DOTFILES_COMMAND help restore    details for one command
 EOF
 }
 
 ALL_STEPS=(packages link toolchains docker fonts shell kde)
-COMMANDS=(install "${ALL_STEPS[@]}" doctor update prune kde-save backup clean backups restore check unlink help)
+COMMANDS=(install "${ALL_STEPS[@]}" doctor update prune tidy kde-save backup clean backups restore check unlink help)
 
 # Closest command name (edit distance ≤ 2, or a prefix), for "did you mean".
 # Other candidates can follow the word: suggest <word> [candidate…]
@@ -178,6 +181,23 @@ every step selected: space toggles one, a selects all or none, enter starts
   $DOTFILES_COMMAND update nvim zsh    only these steps, no checklist
   $DOTFILES_COMMAND update -y          everything, no checklist (also when not in a terminal)
 Commit lazy-lock.json afterwards so every machine uses the same plugins." ;;
+    tidy) help_text="Find what takes disk space and can go, show a report, then pick what to
+remove in a checklist (safe caches and build output of projects untouched for
+30+ days start ticked). Asks before removing anything.
+  Projects  node_modules, Rust/Maven target/, Gradle and CMake build/, .venv,
+            Zig and Dart caches in ~/Personal, ~/Work, ~/Projects, ~/src, …
+  Caches    Go, npm, Bun, uv, pip, Maven, Gradle, Cargo, mise, Homebrew,
+            Xcode DerivedData, pacman/dnf/apt, system logs, Trash
+  Docker    build cache, unused images, stopped containers, unused volumes
+Tools' own cleanup commands are used where they exist (go clean, brew cleanup,
+docker … prune). Items are marked safe, rebuild or careful.
+
+  $DOTFILES_COMMAND tidy --report            only the report
+  $DOTFILES_COMMAND tidy -n                  choose, then show what would run
+  $DOTFILES_COMMAND tidy -y                  remove what is ticked by default, no questions
+  $DOTFILES_COMMAND tidy --older-than 60     'old' projects: untouched 60+ days
+  $DOTFILES_COMMAND tidy --path ~/Work       search this folder (repeatable)
+  $DOTFILES_COMMAND tidy --report --big-files  also list files over 1 GB in ~" ;;
     prune) help_text="List what is installed but no longer managed by the repo:
 Homebrew packages in neither Brewfile (macOS) and mise tool versions no config
 uses. Nothing is removed unless you add -y:  $DOTFILES_COMMAND prune -y" ;;
@@ -220,7 +240,7 @@ WANT_HELP=0
 REQUESTED_UPDATE_STEPS=()   # update: the steps named on the command line
 while [[ $# -gt 0 ]]; do
   case $1 in
-    install|packages|link|toolchains|docker|fonts|shell|kde|kde-save|doctor|update|prune|check|unlink|clean|backup|backups|restore)
+    install|packages|link|toolchains|docker|fonts|shell|kde|kde-save|doctor|update|prune|tidy|check|unlink|clean|backup|backups|restore)
       if [[ -z $FIRST_COMMAND ]]; then
         FIRST_COMMAND=$1
       fi
@@ -235,6 +255,23 @@ while [[ $# -gt 0 ]]; do
     doctor)                      MODE="doctor" ;;
     update)                      MODE="update" ;;
     prune)                       MODE="prune" ;;
+    tidy)                        MODE="tidy" ;;
+    --report)                    TIDY_REPORT_ONLY=1 ;;
+    --big-files)                 TIDY_BIG_FILES=1 ;;
+    --older-than)
+      if [[ ! ${2:-} =~ ^[0-9]+$ ]]; then
+        usage_error "--older-than needs a number of days, e.g. --older-than 60"
+      fi
+      TIDY_OLDER_THAN_DAYS=$2
+      shift
+      ;;
+    --path)
+      if [[ ! -d ${2:-} ]]; then
+        usage_error "--path needs an existing folder"
+      fi
+      TIDY_SEARCH_PATHS+=("$(cd "$2" && pwd)")
+      shift
+      ;;
     kde-save)                    MODE="kde-save" ;;
     check|--check)               MODE="check" ;;
     unlink|--unlink)             MODE="unlink" ;;
@@ -288,7 +325,7 @@ if [[ -z $MODE ]]; then
   usage
   exit 0
 fi
-export DRY_RUN ASSUME_YES WITH_EXTRA
+export DRY_RUN ASSUME_YES WITH_EXTRA TIDY_REPORT_ONLY TIDY_BIG_FILES TIDY_OLDER_THAN_DAYS
 
 # --- run -----------------------------------------------------------------------
 
@@ -310,6 +347,10 @@ case $MODE in
     ;;
   prune)
     prune
+    exit 0
+    ;;
+  tidy)
+    tidy
     exit 0
     ;;
   kde-save)

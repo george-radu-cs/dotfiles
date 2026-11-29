@@ -14,6 +14,7 @@ commands=(
   'doctor:health report with fixes'
   'update:upgrade packages, toolchains and plugins (choose which)'
   'prune:list (or with -y remove) unmanaged packages'
+  'tidy:free disk space: build output, caches, Docker (report, then choose)'
   'kde-save:save the KDE Plasma settings of this machine into kde/ (Linux)'
   'backup:copy the current config, change nothing'
   'clean:move leftovers of an old setup into a backup'
@@ -60,7 +61,11 @@ case $state in
     esac
     _arguments \
       '(-n --dry-run)'{-n,--dry-run}'[print what would happen, change nothing]' \
-      '(-y --yes)'{-y,--yes}'[prune: remove the listed items; update: skip the menu]' \
+      '(-y --yes)'{-y,--yes}'[prune: remove the listed items; update: skip the menu; tidy: remove what is ticked by default]' \
+      '--report[tidy: only show what takes space]' \
+      '--big-files[tidy: also list files over 1 GB in ~]' \
+      '--older-than[tidy: days without changes before a project counts as old]:days:' \
+      '*--path[tidy: search this folder for build output]:folder:_files -/' \
       '--extra[also install Brewfile.extra (macOS)]' \
       '(-h --help)'{-h,--help}'[show help for this command]' ;;
 esac

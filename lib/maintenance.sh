@@ -393,9 +393,17 @@ update_all() {
       fi
     done
   elif [[ $ASSUME_YES != 1 && -t 0 && -t 1 ]]; then
-    _show_update_menu
+    # shellcheck disable=SC2034  # read by choose_with_checklist (lib/common.sh)
+    CHECKLIST_LABELS=("${AVAILABLE_UPDATE_LABELS[@]}")
+    # shellcheck disable=SC2034
+    CHECKLIST_DESCRIPTIONS=("${AVAILABLE_UPDATE_DESCRIPTIONS[@]}")
+    CHECKLIST_SELECTED=()
     for ((step_index = 0; step_index < ${#AVAILABLE_UPDATE_STEPS[@]}; step_index++)); do
-      if [[ ${SELECTED_UPDATE_STEPS[step_index]} == 1 ]]; then
+      CHECKLIST_SELECTED[step_index]=1
+    done
+    choose_with_checklist "Choose what to update" "enter update"
+    for ((step_index = 0; step_index < ${#AVAILABLE_UPDATE_STEPS[@]}; step_index++)); do
+      if [[ ${CHECKLIST_SELECTED[step_index]} == 1 ]]; then
         chosen_steps+=("${AVAILABLE_UPDATE_STEPS[step_index]}")
       fi
     done
@@ -447,107 +455,6 @@ _run_update_step() {
     nvim)    _run_and_record_update "Neovim"       _update_neovim ;;
     texlive) _run_and_record_update "TeX Live"     _update_texlive ;;
   esac
-}
-
-# Checklist on the terminal, every step ticked: ↑/↓ or j/k move, space ticks,
-# a ticks all or none, enter runs the ticked steps, q or esc cancels (none).
-# Leaves the choice in SELECTED_UPDATE_STEPS (1 = run).
-_show_update_menu() {
-  local step_count=${#AVAILABLE_UPDATE_STEPS[@]} cursor_row=0 step_index
-  SELECTED_UPDATE_STEPS=()
-  for ((step_index = 0; step_index < step_count; step_index++)); do
-    SELECTED_UPDATE_STEPS[step_index]=1
-  done
-
-  printf '\n%sChoose what to update%s  %s\n' "$COLOUR_BOLD" "$COLOUR_RESET" \
-    "$(dimmed '↑↓ move · space select · a all/none · enter update · q cancel')"
-  local saved_terminal_settings
-  saved_terminal_settings=$(stty -g)
-  stty -echo                             # keys pressed between redraws stay off screen
-  printf '\e[?25l'                       # hide the cursor while the menu is up
-  trap 'stty "$saved_terminal_settings"; printf "\e[?25h"; exit 130' INT
-  _draw_update_menu "$cursor_row"
-
-  local pressed_key escape_sequence all_selected
-  while :; do
-    if ! IFS= read -rsn1 pressed_key; then
-      pressed_key=q                      # input closed: cancel
-    fi
-    if [[ $pressed_key == $'\e' ]]; then  # arrow keys arrive as ESC [ A/B
-      if ! IFS= read -rsn2 -t 1 escape_sequence; then
-        escape_sequence=""
-      fi
-      case $escape_sequence in
-        '[A') pressed_key=k ;;
-        '[B') pressed_key=j ;;
-        *)    pressed_key=q ;;
-      esac
-    fi
-
-    case $pressed_key in
-      k)
-        cursor_row=$(( (cursor_row + step_count - 1) % step_count ))
-        ;;
-      j)
-        cursor_row=$(( (cursor_row + 1) % step_count ))
-        ;;
-      ' ')
-        SELECTED_UPDATE_STEPS[cursor_row]=$(( 1 - SELECTED_UPDATE_STEPS[cursor_row] ))
-        ;;
-      a)
-        # Everything ticked → untick all; otherwise tick all.
-        all_selected=1
-        for ((step_index = 0; step_index < step_count; step_index++)); do
-          if [[ ${SELECTED_UPDATE_STEPS[step_index]} != 1 ]]; then
-            all_selected=0
-          fi
-        done
-        for ((step_index = 0; step_index < step_count; step_index++)); do
-          SELECTED_UPDATE_STEPS[step_index]=$(( 1 - all_selected ))
-        done
-        ;;
-      '')
-        break
-        ;;
-      q)
-        for ((step_index = 0; step_index < step_count; step_index++)); do
-          SELECTED_UPDATE_STEPS[step_index]=0
-        done
-        break
-        ;;
-      *)
-        continue
-        ;;
-    esac
-
-    printf '\e[%dA' "$step_count"        # back to the first row and redraw
-    _draw_update_menu "$cursor_row"
-  done
-
-  stty "$saved_terminal_settings"
-  printf '\e[?25h'
-  trap - INT
-}
-
-_draw_update_menu() {
-  local cursor_row=$1 step_index checkbox pointer label
-  for ((step_index = 0; step_index < ${#AVAILABLE_UPDATE_STEPS[@]}; step_index++)); do
-    if [[ ${SELECTED_UPDATE_STEPS[step_index]} == 1 ]]; then
-      checkbox="${COLOUR_GREEN}[x]${COLOUR_RESET}"
-    else
-      checkbox="[ ]"
-    fi
-
-    printf -v label '%-13s' "${AVAILABLE_UPDATE_LABELS[step_index]}"
-    if (( step_index == cursor_row )); then
-      pointer="${COLOUR_BLUE}❯${COLOUR_RESET}"
-      label="${COLOUR_BOLD}${label}${COLOUR_RESET}"
-    else
-      pointer=" "
-    fi
-
-    printf '\e[2K  %s %s %s %s\n' "$pointer" "$checkbox" "$label" "$(dimmed "${AVAILABLE_UPDATE_DESCRIPTIONS[step_index]}")"
-  done
 }
 
 # Run one update step and record its result for the summary.
