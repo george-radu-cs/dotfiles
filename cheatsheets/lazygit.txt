@@ -1,0 +1,38 @@
+# lazygit defaults — press ? inside lazygit for the keys of the current panel
+
+## Everywhere
+?                Keys of this panel
+Space            Stage / select
+Enter            Open
+P / p            Push / pull
+z / Z            Undo / redo
+/                Search
+[ / ]            Previous / next tab
+1…5              Jump to a panel
+:                Run a shell command
+C-r              Recent repositories
+q                Quit
+
+## Files
+c                Commit
+a                Stage / unstage all
+A                Amend the last commit
+d                Discard changes
+s                Stash all changes
+e / o            Edit / open the file
+f                Fetch
+
+## Branches
+n                New branch
+Space            Check out
+M                Merge into the current branch
+r                Rebase onto this branch
+o                Create a pull request
+
+## Commits
+r                Reword
+s / f            Squash / fixup into the commit below
+A                Amend with staged changes
+C / V            Copy / paste (cherry-pick)
+i                Interactive rebase
+g                Reset options

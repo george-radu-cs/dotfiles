@@ -1,0 +1,32 @@
+# tmux — prefix is Ctrl-Space (C-Space)
+
+## Panes
+C-Space v        Split right
+C-Space b        Split below
+C-h/j/k/l        Move between panes and nvim splits
+C-Space z        Zoom the pane (toggle)
+C-Space x        Close the pane
+C-Space Space    Next layout
+
+## Windows
+C-Space c        New window
+S-Left/Right     Previous / next window
+C-Space ,        Rename the window
+C-Space &        Close the window
+
+## Sessions
+C-Space s        Choose a session
+C-Space $        Rename the session
+C-Space d        Detach
+
+## Copy mode
+C-Space [        Enter copy mode (q leaves)
+v / C-v          Select / block select
+y                Copy to the clipboard
+/ or ?           Search down / up
+
+## Other
+C-Space ?        This cheat sheet
+C-Space r        Reload tmux.conf
+C-Space C-k      Clear the screen and scrollback
+C-Space I / U    Install / update plugins

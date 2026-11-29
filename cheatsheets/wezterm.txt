@@ -1,0 +1,34 @@
+# WezTerm defaults — Cmd on macOS, Ctrl+Shift on Linux
+
+## Tabs & windows
+[macos] Cmd+t            New tab
+[linux] Ctrl+Shift+T     New tab
+[macos] Cmd+w            Close the tab
+[linux] Ctrl+Shift+W     Close the tab
+[macos] Cmd+1…9          Go to tab
+[linux] Ctrl+Shift+1…9   Go to tab
+[macos] Cmd+{ / }        Previous / next tab
+Ctrl+(Shift+)Tab         Next / previous tab
+[macos] Cmd+n            New window
+[linux] Ctrl+Shift+N     New window
+
+## Text
+[macos] Cmd+c / Cmd+v    Copy / paste
+[linux] Ctrl+Shift+C / V  Copy / paste
+[macos] Cmd+f            Search the scrollback
+[linux] Ctrl+Shift+F     Search the scrollback
+Ctrl+Shift+X             Copy mode (keyboard selection)
+Ctrl+Shift+Space         Quick select: hashes, paths, URLs
+Ctrl+Shift+U             Emoji / character picker
+[macos] Cmd+k            Clear the scrollback
+[linux] Ctrl+Shift+K     Clear the scrollback
+[macos] Cmd+click        Open a link
+[linux] Ctrl+click       Open a link
+
+## Window & config
+[macos] Cmd+= / - / 0    Bigger / smaller / reset font
+[linux] Ctrl+= / - / 0   Bigger / smaller / reset font
+Ctrl+Shift+P             Command palette
+[macos] Cmd+r            Reload the config
+[linux] Ctrl+Shift+R     Reload the config
+Ctrl+Shift+L             Debug overlay

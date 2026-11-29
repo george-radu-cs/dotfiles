@@ -1,0 +1,10 @@
+#compdef keys
+# Completion for `keys` (home/bin/.local/bin/keys).
+
+_arguments -s \
+  '(- *)'{-h,--help}'[show help]' \
+  '--print[print a plain table instead of opening fzf]' \
+  '--refresh[rebuild the index now]' \
+  '--popup[full-height layout (used by the tmux popup)]' \
+  '--for-program[start with the keys of this program]:program:(nvim lazygit tmux)' \
+  '*:source:((nvim\:"Neovim keymaps (LazyVim, plugins, LSP)" tmux\:"tmux key tables" wezterm\:"WezTerm key tables" zsh\:"key bindings, aliases, functions, dotfiles commands" lazygit\:"lazygit keys" kde\:"KDE global shortcuts" vscode\:"VS Code custom bindings" ideavim\:"IdeaVim maps"))'

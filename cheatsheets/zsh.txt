@@ -1,0 +1,29 @@
+# zsh — vi mode, fzf, zoxide and the aliases you use most
+
+## Search & jump
+C-r              Search history (fzf)
+C-t              Insert file paths (fzf)
+M-c              cd into a folder (fzf)
+z name           Jump to a frequent folder (zi: pick)
+Tab              Complete (fzf-tab; < > switch groups)
+→                Accept the grey suggestion
+
+## Vi mode
+Esc              Normal mode (block cursor)
+v / V            Select / select the line
+vv               Edit the command in nvim (:wq back)
+ciw / daw        Change / delete a word
+u                Undo
+Esc Esc          Prefix with sudo (in normal mode)
+^old^new         Rerun the last command, replacing old
+
+## Aliases & commands
+lg               lazygit
+dots             The dotfiles repo in lazygit
+y                yazi (cd to where you quit)
+ll / lt          Long list / tree
+gst / gco        git status / checkout
+gcmsg "msg"      git commit -m
+k / kgp          kubectl / get pods
+dc               docker compose
+keys             All key bindings, searchable

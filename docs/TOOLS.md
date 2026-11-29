@@ -20,6 +20,7 @@ The tools added most recently, each explained further down:
 | trivy                        | `trivy image nginx:latest` — find known vulnerabilities                |
 | kind / k9s                   | `kind create cluster && k9s` — a local Kubernetes cluster and its UI   |
 | obsidian.nvim                | open a note in `~/Obsidian/…`, then `<Space>oo` — your vault in Neovim |
+| keys                         | `keys` — search all key bindings, aliases and functions                |
 | Flutter, Zig, Go, TypeScript | managed by mise, like Java, Node and Python                            |
 
 ## At a glance
@@ -227,6 +228,29 @@ duf                      # free space per disk
 tldr tar                 # the common invocations, without reading the man page
 ```
 
+### Find a key binding, alias or function
+
+In tmux, prefix `?` opens a cheat sheet for the program in the pane (nvim,
+lazygit, otherwise tmux) above a searchable list of every key it has.
+
+```sh
+keys                     # the same window outside the tmux popup
+keys lazygit             # start with one program: nvim tmux wezterm zsh lazygit kde vscode ideavim
+keys split               # start with a search
+keys --print | grep -i commit   # plain table, for grep
+```
+
+In the window: Tab / Shift-Tab (or Alt-1…9) switches program, Alt-0 shows all
+of them, typing searches, Enter opens where a key is defined, Ctrl-/ shows
+details. The cheat sheets are plain text in `cheatsheets/`; edit them freely.
+
+The full list comes from the tools themselves, so defaults are included: every
+Neovim keymap (LazyVim, plugins, LSP keys and yours), all tmux tables, WezTerm's
+key tables, lazygit's keys, zsh key bindings, aliases (oh-my-zsh git/kubectl
+too) and the functions and commands from this repo, KDE global shortcuts on
+Linux, and the custom VS Code and IdeaVim bindings. The index is cached and
+rebuilt when a config changes (`keys --refresh` forces it).
+
 ## tmux
 
 Prefix is `Ctrl-Space`.
@@ -240,6 +264,7 @@ Prefix is `Ctrl-Space`.
 | `Shift-←/→`, `Alt-H/L` | previous / next window                                      |
 | prefix `Ctrl-k`        | clear the screen and scrollback                             |
 | prefix `r`             | reload the tmux config                                      |
+| prefix `?`             | cheat sheet and key search for the program in the pane      |
 | prefix `[`             | scroll / copy mode: `v` select, `y` copy, `q` quit          |
 
 Windows are named after the folder (at the shell) or the running program.

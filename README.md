@@ -84,6 +84,7 @@ with the commands listed under [Maintenance](#maintenance).
 | `java11` … `java25`         | Switch the JDK for the current shell                                                                        |
 | `mise use <tool>@<version>` | Pin a tool version for the current project                                                                  |
 | `zbench`                    | Measure shell startup time                                                                                  |
+| `keys`                      | Cheat sheet + search for every key binding, alias and function; tmux: prefix `?`                            |
 
 For the command-line tools (bat, eza, zoxide, fd, ripgrep, fzf, lazygit, …),
 tmux and Neovim keys, and everyday workflows, see [docs/TOOLS.md](docs/TOOLS.md).

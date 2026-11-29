@@ -1,0 +1,41 @@
+# Neovim (LazyVim) — leader is Space
+
+## Find
+Space Space      Find files
+Space /          Grep in the project
+Space ,          Switch buffer
+Space fr         Recent files
+Space e          File explorer
+Space sk         Search keymaps
+
+## Code
+gd               Go to definition
+gr               References
+K                Hover documentation
+Space ca         Code action
+Space cr         Rename symbol
+Space cf         Format
+]d / [d          Next / previous diagnostic
+Space xx         Diagnostics list
+
+## Editing
+s                Jump anywhere (flash)
+gcc / gc         Comment line / selection
+u / C-r          Undo / redo
+
+## Buffers & windows
+H / L            Previous / next buffer
+Space bd         Close the buffer
+C-h/j/k/l        Move between windows and tmux panes
+Space - / |      Split below / right
+
+## Tools
+Space gg         Lazygit
+C-/              Terminal
+Space l          Plugins (Lazy)
+Space qq         Quit all
+
+## Obsidian
+Space oo         Find a note
+Space od         Today's note
+Space os         Search notes
