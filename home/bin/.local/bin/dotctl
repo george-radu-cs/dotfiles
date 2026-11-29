@@ -3,16 +3,22 @@
 # `dotctl update`, `dotctl link`, … (same commands as ./bootstrap.sh).
 set -euo pipefail
 
-resolve() {
-  local p=$1
-  while [[ -L $p ]]; do
-    local l; l=$(readlink "$p")
-    [[ $l == /* ]] && p=$l || p="$(dirname "$p")/$l"
+# Follow a chain of symlinks to the real file (macOS has no readlink -f before 13).
+resolve_symlinks() {
+  local path=$1 link_target
+  while [[ -L $path ]]; do
+    link_target=$(readlink "$path")
+    if [[ $link_target == /* ]]; then
+      path=$link_target
+    else
+      path="$(dirname "$path")/$link_target"
+    fi
   done
-  (cd "$(dirname "$p")" && printf '%s/%s\n' "$(pwd -P)" "$(basename "$p")")
+  (cd "$(dirname "$path")" && printf '%s/%s\n' "$(pwd -P)" "$(basename "$path")")
 }
+
 # $DOTFILES comes from zsh; otherwise follow this script's symlink into the repo.
-DOTFILES="${DOTFILES:-$(dirname "$(resolve "${BASH_SOURCE[0]}")")/../../../..}"
+DOTFILES="${DOTFILES:-$(dirname "$(resolve_symlinks "${BASH_SOURCE[0]}")")/../../../..}"
 DOTFILES=$(cd "$DOTFILES" && pwd -P)
 export DOTFILES DOTFILES_COMMAND=dotctl   # help and hints then say `dotctl …`
 exec "$DOTFILES/bootstrap.sh" "$@"
