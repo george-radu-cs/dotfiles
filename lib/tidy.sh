@@ -962,7 +962,7 @@ _remove_item() {
     if [[ $DRY_RUN == 1 ]]; then
       printf '  %s[dry-run]%s %s\n' "$COLOUR_YELLOW" "$COLOUR_RESET" "${TIDY_ITEM_COMMANDS[item_index]}"
     elif ! eval "${TIDY_ITEM_COMMANDS[item_index]}"; then
-      print_warning "${TIDY_ITEM_LABELS[item_index]}: the cleanup command failed"
+      print_warning "${TIDY_ITEM_LABELS[item_index]}: the cleanup command reported errors (see above); what it could remove is gone"
     fi
     return
   fi
