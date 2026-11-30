@@ -218,18 +218,21 @@ choose_with_checklist() {
   _lay_out_checklist
   _draw_checklist "$cursor_row"
 
-  local pressed_key escape_sequence all_selected
+  local pressed_key escape_sequence all_selected read_status
   while :; do
-    if ! IFS= read -rsn1 pressed_key; then
-      if [[ $CHECKLIST_TERMINAL_RESIZED == 1 ]]; then
-        # The read was interrupted by a resize: wrap again for the new width.
-        CHECKLIST_TERMINAL_RESIZED=0
-        printf '\e[%dA\e[J' "$CHECKLIST_DRAWN_LINES"
-        _lay_out_checklist
-        _draw_checklist "$cursor_row"
+    # Wait for a key, a second at a time, so a resize is picked up promptly.
+    read_status=0
+    IFS= read -rsn1 -t 1 pressed_key || read_status=$?
+    if [[ $CHECKLIST_TERMINAL_RESIZED == 1 ]]; then
+      _redraw_checklist_for_new_size "$cursor_row"
+    fi
+    if (( read_status != 0 )); then
+      # bash 3.2 (macOS) reports a timeout like any failed read; while input is
+      # still the terminal it was a timeout, otherwise input closed: cancel.
+      if [[ -t 0 ]]; then
         continue
       fi
-      pressed_key=q                      # input closed: cancel
+      pressed_key=q
     fi
     if [[ $pressed_key == $'\e' ]]; then  # arrow keys arrive as ESC [ A/B
       if ! IFS= read -rsn2 -t 1 escape_sequence; then
@@ -287,12 +290,27 @@ choose_with_checklist() {
   trap - INT WINCH
 }
 
+# The terminal changed size: clear the old menu and wrap again for the new width.
+_redraw_checklist_for_new_size() {
+  local cursor_row=$1
+  CHECKLIST_TERMINAL_RESIZED=0
+  printf '\e[%dA\e[J' "$CHECKLIST_DRAWN_LINES"
+  _lay_out_checklist
+  _draw_checklist "$cursor_row"
+}
+
 # Widths, row heights and the size of the drawing area for the current terminal.
 _lay_out_checklist() {
   local item_count=${#CHECKLIST_LABELS[@]} item_index
-  CHECKLIST_TERMINAL_WIDTH=$(tput cols 2>/dev/null || echo 100)
-  local terminal_height
-  terminal_height=$(tput lines 2>/dev/null || echo 30)
+  # The size straight from the terminal device (tput can miss a resize).
+  local terminal_height terminal_size
+  terminal_size=$(stty size </dev/tty 2>/dev/null || true)
+  terminal_height=${terminal_size% *}
+  CHECKLIST_TERMINAL_WIDTH=${terminal_size#* }
+  if [[ ! $terminal_height =~ ^[0-9]+$ || ! $CHECKLIST_TERMINAL_WIDTH =~ ^[0-9]+$ || $CHECKLIST_TERMINAL_WIDTH == 0 ]]; then
+    terminal_height=$(tput lines 2>/dev/null || echo 30)
+    CHECKLIST_TERMINAL_WIDTH=$(tput cols 2>/dev/null || echo 100)
+  fi
 
   # Labels line up in one column: as wide as the longest label, at least 13
   # characters, at most 40 or half the terminal. Longer labels get their own lines.
@@ -369,18 +387,22 @@ _checklist_row_lines() {
     return
   fi
 
-  # A label longer than the column: its own line(s), then the description.
+  # A label longer than the column: its own line(s), then the description
+  # under it, using the full width.
+  local text_width=$(( CHECKLIST_TERMINAL_WIDTH - 10 ))
   local label_lines=()
   while IFS= read -r wrapped_line; do
     label_lines+=("$wrapped_line")
-  done < <(printf '%s\n' "$label" | fold -w $(( CHECKLIST_TERMINAL_WIDTH - 10 )))
+  done < <(printf '%s\n' "$label" | fold -w "$text_width")
   printf '%s\n' "${label_lines[0]}"
   for ((line_number = 1; line_number < ${#label_lines[@]}; line_number++)); do
     printf '%s%s\n' "$label_indent" "${label_lines[line_number]}"
   done
-  for ((line_number = 0; line_number < ${#description_lines[@]}; line_number++)); do
-    printf '%s%s\n' "$description_indent" "${description_lines[line_number]}"
-  done
+  if [[ -n $description ]]; then
+    while IFS= read -r wrapped_line; do
+      printf '%s%s\n' "$label_indent" "$wrapped_line"
+    done < <(printf '%s\n' "$description" | fold -s -w "$text_width" | sed 's/ *$//')
+  fi
 }
 
 _draw_checklist() {
