@@ -455,12 +455,36 @@ _scan_mise() {
   done < <(mise prune --dry-run 2>&1 | grep -o 'mise [^ ]* is prunable' | awk '{ print $2 }' | sort -u || true)
 }
 
-# What `brew cleanup` would free: old versions and downloads.
+# What `brew cleanup` would free: old versions and downloads. Package folders
+# with files owned by root (left by running a tool with sudo) make brew cleanup
+# fail on them, so their ownership is fixed first (one password prompt).
 _scan_homebrew() {
+  local cellar root_owned_kegs=() keg_path
+  cellar=$(brew --cellar 2>/dev/null)
+  if [[ -d $cellar ]]; then
+    while IFS= read -r keg_path; do
+      root_owned_kegs+=("$keg_path")
+    done < <(find "$cellar" ! -user "$(id -un)" 2>/dev/null | sed -E "s|^($cellar/[^/]+/[^/]+).*|\1|" | sort -u)
+  fi
+
+  local cleanup_command="brew cleanup --prune=all" hint="brew cleanup"
+  if [[ ${#root_owned_kegs[@]} -gt 0 ]]; then
+    local quoted_kegs keg_name keg_names=()
+    printf -v quoted_kegs "'%s' " "${root_owned_kegs[@]}"
+    cleanup_command="sudo chown -R \"\$(id -un)\" $quoted_kegs&& $cleanup_command"
+    for keg_path in "${root_owned_kegs[@]}"; do
+      keg_name=${keg_path#"$cellar"/}
+      keg_names+=("${keg_name/\// }")
+    done
+    hint="brew cleanup; first gives back files a sudo run left owned by root in: ${keg_names[*]} (asks for your password)"
+  fi
+
   local cleanup_estimate
   cleanup_estimate=$(brew cleanup --prune=all -n 2>/dev/null | sed -n 's/.*free approximately \([0-9.]*[KMGT]*B\).*/\1/p' | tail -n 1)
   if [[ -n $cleanup_estimate ]]; then
-    _add_item "old versions and downloads" "$(_size_text_to_kb "$cleanup_estimate")" safe 1 "brew cleanup" "brew cleanup --prune=all"
+    _add_item "old versions and downloads" "$(_size_text_to_kb "$cleanup_estimate")" safe 1 "$hint" "$cleanup_command"
+  elif [[ ${#root_owned_kegs[@]} -gt 0 ]]; then
+    _add_item "old versions brew couldn't remove" "$(_size_in_kb "${root_owned_kegs[@]}")" safe 1 "$hint" "$cleanup_command"
   fi
 }
 
