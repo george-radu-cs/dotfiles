@@ -52,8 +52,8 @@ config.color_schemes = {
   },
 }
 
-local function read_theme()
-  local f = io.open(theme_dir .. "/theme.json", "r")
+local function read_json(file_name)
+  local f = io.open(theme_dir .. "/" .. file_name, "r")
   if not f then return nil end
   local raw = f:read("*a")
   f:close()
@@ -61,8 +61,25 @@ local function read_theme()
   return ok and data or nil
 end
 
-local theme = read_theme()
-config.color_scheme = (theme and theme.wezterm) or "GruvboxDarkHard"
+local function file_exists(file_name)
+  local f = io.open(theme_dir .. "/" .. file_name, "r")
+  if f then f:close() end
+  return f ~= nil
+end
+
+-- `theme auto`: pick the scheme from the OS appearance directly. WezTerm
+-- re-evaluates this file whenever the appearance changes, so the terminal
+-- switches instantly; the watcher still handles tmux, nvim, bat, fzf, btop.
+local function auto_scheme()
+  if not (file_exists("auto") and wezterm.gui) then return nil end
+  local schemes = read_json("auto.json")
+  if not schemes then return nil end
+  local is_dark = wezterm.gui.get_appearance():find("Dark") ~= nil
+  return is_dark and schemes.dark or schemes.light
+end
+
+local theme = read_json("theme.json")
+config.color_scheme = auto_scheme() or (theme and theme.wezterm) or "GruvboxDarkHard"
 wezterm.add_to_config_reload_watch_list(theme_dir .. "/name")
 
 -- Font -------------------------------------------------------------------------

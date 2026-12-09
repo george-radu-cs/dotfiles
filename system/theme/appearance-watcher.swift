@@ -6,12 +6,30 @@
 // `theme auto` compiles this into ~/.local/share/dotfiles/appearance-watcher and
 // runs it from a launchd agent as: appearance-watcher <repo>/…/theme sync
 // It runs the command once at start, then after every appearance change.
+//
+// The AppleInterfaceThemeChangedNotification alone is not reliable: it can be
+// missed (e.g. after sleep) or arrive before the new value is readable. So the
+// watcher also reads the setting itself once a second — an in-process
+// preferences read, no child process — and runs the command when it changes.
 import Foundation
 
 let commandAndArguments = Array(CommandLine.arguments.dropFirst())
 guard let commandPath = commandAndArguments.first else {
     FileHandle.standardError.write("usage: appearance-watcher <command> [arguments…]\n".data(using: .utf8)!)
     exit(2)
+}
+
+func log(_ message: String) {
+    let formatter = DateFormatter()
+    formatter.dateFormat = "yyyy-MM-dd HH:mm:ss"
+    FileHandle.standardError.write("\(formatter.string(from: Date())) \(message)\n".data(using: .utf8)!)
+}
+
+// "dark" or "light", read fresh from the global preferences domain.
+func currentAppearance() -> String {
+    CFPreferencesAppSynchronize(kCFPreferencesAnyApplication)
+    let style = CFPreferencesCopyAppValue("AppleInterfaceStyle" as CFString, kCFPreferencesAnyApplication) as? String
+    return style == "Dark" ? "dark" : "light"
 }
 
 func runCommand() {
@@ -22,22 +40,33 @@ func runCommand() {
         try process.run()
         process.waitUntilExit()
     } catch {
-        FileHandle.standardError.write("appearance-watcher: could not run \(commandPath): \(error)\n".data(using: .utf8)!)
+        log("appearance-watcher: could not run \(commandPath): \(error)")
     }
 }
 
+var lastAppearance = currentAppearance()
+log("appearance-watcher: started, OS is \(lastAppearance)")
 runCommand()
 
-// macOS posts this when the appearance changes; the new value is readable a
-// moment later, so wait briefly before running the command.
+func checkAppearance() {
+    let appearance = currentAppearance()
+    if appearance != lastAppearance {
+        log("appearance-watcher: OS changed \(lastAppearance) → \(appearance)")
+        lastAppearance = appearance
+        runCommand()
+    }
+}
+
 DistributedNotificationCenter.default().addObserver(
     forName: Notification.Name("AppleInterfaceThemeChangedNotification"),
     object: nil,
     queue: .main
 ) { _ in
-    DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
-        runCommand()
+    for delay in [0.3, 1.0, 3.0] {
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay) { checkAppearance() }
     }
 }
+
+Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { _ in checkAppearance() }
 
 RunLoop.main.run()

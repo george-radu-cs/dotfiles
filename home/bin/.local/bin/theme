@@ -216,6 +216,11 @@ configure_auto_mode() {
   if [[ ${1:-} == off ]]; then
     stop_watcher
     rm -f "$AUTO_SETTINGS_FILE"
+    # Rewrite the name file so WezTerm reloads and stops following the OS itself.
+    if [[ -f $THEME_STATE_DIRECTORY/name ]]; then
+      cp "$THEME_STATE_DIRECTORY/name" "$THEME_STATE_DIRECTORY/name.tmp"
+      mv "$THEME_STATE_DIRECTORY/name.tmp" "$THEME_STATE_DIRECTORY/name"
+    fi
     echo "theme auto: off (the current theme stays)"
     return
   fi
@@ -230,6 +235,12 @@ configure_auto_mode() {
 
   mkdir -p "$THEME_STATE_DIRECTORY"
   echo "$dark_theme $light_theme" >"$AUTO_SETTINGS_FILE"
+  # WezTerm follows the OS itself while auto mode is on (instant, no watcher
+  # round-trip); it needs the WezTerm scheme of each side.
+  local dark_scheme light_scheme
+  dark_scheme=$(source "$THEMES_DIRECTORY/$dark_theme.sh" && echo "$WEZTERM_SCHEME")
+  light_scheme=$(source "$THEMES_DIRECTORY/$light_theme.sh" && echo "$WEZTERM_SCHEME")
+  printf '{ "dark": "%s", "light": "%s" }\n' "$dark_scheme" "$light_scheme" >"$THEME_STATE_DIRECTORY/auto.json"
   start_watcher
   sync_with_os
   echo "theme auto: on — dark → $dark_theme, light → $light_theme (OS is $(current_os_appearance) now)"
